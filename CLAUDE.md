@@ -1,11 +1,20 @@
 # CLAUDE.md
 
-A coding agent harness in TypeScript, built step by step on a local model.
+A coding agent harness in TypeScript, built step by step on a local model. The
+repo doubles as a guide: readers follow `README.md` and compare with the tags.
 
 ## Commands
 
 - `npm start`: run the agent (needs Ollama running)
-- `npm run typecheck`: type check; run before every commit
+- `npm test`: tool logic, no model needed
+- `npm run typecheck`: type check
+
+Run the last two before every commit.
+
+## Layers
+
+`harness.ts` (input) → `agent.ts` (model loop) → `tools.ts` (tool execution).
+`print.ts` holds terminal output. Only `agent.ts` calls the model.
 
 ## Rules
 
@@ -15,7 +24,17 @@ A coding agent harness in TypeScript, built step by step on a local model.
 - `@anthropic-ai/sdk` is the only runtime dependency.
 - `messages` is append-only. Push the whole `response.content`, never only
   the text.
+- Every `tool_use` gets exactly one `tool_result`, all in one user message.
+  Tool failures go back with `is_error: true`; they never throw out of
+  `runTools`.
 - The default model is local. Ollama does not support `cache_control`,
   `tool_choice`, token counting or server-side compaction.
-- One step per commit. Each step leaves a working agent and updates the
-  Progress list in `README.md`.
+
+## Steps
+
+- Each step leaves a working agent and ends with a `step-N` tag. Never move a
+  pushed tag.
+- Each step adds a section to `README.md` with the same shape: goal, key code,
+  the rules behind it, "Try it". Update the Steps table too.
+- `README.md` covers only this project: what it is, setup, steps, usage.
+- All files are in English.

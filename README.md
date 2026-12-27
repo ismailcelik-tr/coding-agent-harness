@@ -21,6 +21,7 @@ adds the smallest piece that fixes it.
 | [6](#step-6-a-different-domain) | A browsing agent on the same loop | `step-6` |
 | [7](#step-7-the-harness-as-a-service) | HTTP server with sessions that survive a restart | `step-7` |
 | [8](#step-8-a-client-for-the-server) | A terminal client for the server | `step-8` |
+| [9](#step-9-closing-two-gaps) | Checks that follow links, and cuts that keep the end | `step-9` |
 
 ## Setup
 
@@ -68,7 +69,8 @@ git diff step-0 step-1    # everything step 1 changed
 git checkout main         # back to the latest step
 ```
 
-Run `npm install` after you switch, since step 6 adds a dependency.
+Run `npm install` after you switch, since step 6 adds a dependency. Keep your own
+code on its own branch, because `main` moves when a step is added.
 
 ## Step 0: The conversation loop
 
@@ -177,6 +179,9 @@ This inner loop is what turns a chatbot into an agent.
 question no longer fits, and the agent may answer something you never asked.
 Ask it to read `node_modules/@anthropic-ai/sdk/CHANGELOG.md` to see this. Step 4
 deals with it.
+
+**Known gap until step 9:** the path check does not follow links. A link inside the
+project can lead out of it.
 
 ## Step 2: A tool registry
 
@@ -334,6 +339,9 @@ to read a long file in parts.
 
 To use a larger context, raise it in Ollama and change the two limits in
 `context.ts` to match.
+
+**Known gap until step 9:** only the start of a long result is kept. A failed
+command often explains itself in its last lines, and those are lost.
 
 ## Step 5: Phases
 
@@ -511,6 +519,47 @@ npm run chat
 2. Ask `Create hi.txt containing the word hi.` Press `Ctrl+C` in the client at
    the `y/N` question, then run `npm run chat` again. The question is still there.
 3. Run `npm run chat new` to start a new conversation.
+
+## Step 9: Closing two gaps
+
+**Goal:** fix two pieces of code from earlier steps that looked right.
+
+**The path check read the name, not the file.** `docs/hosts` looks like a path
+inside the project. If `docs` is a link to `/etc`, it is not. `coding.ts` now
+follows links before it compares:
+
+```ts
+const target = await realTarget(resolve(path));
+const fromRoot = relative(await realpath(process.cwd()), target);
+```
+
+`write_file` can name a file that does not exist yet, and `realpath` fails on
+those. `realTarget` then checks the closest folder that does exist. The gate had
+the same gap: a link to `.env` was read without a question.
+
+**The cut dropped the useful part.** `fit` kept the first 6,000 characters. A test
+run prints its failures last, so the model saw what passed and not what broke. Now
+it keeps both ends:
+
+```ts
+return `${head}\n[Cut: ${text.length - limit} of ${text.length} characters missing here. Ask for a smaller part.]\n${tail}`;
+```
+
+- **Check what a path opens, not how it is spelled.** One file can have many
+  names.
+- **Put the notice where the gap is.** Otherwise the model reads the two ends as
+  one text.
+- **Start a fix with a failing test.** The old tests passed with both gaps open.
+- **`bash` is still not limited.** The path check covers the file tools only. For
+  commands, your answer to `y/N` is the check.
+
+**Try it**
+
+1. Run `ln -s /etc docs`, then ask `Read docs/hosts.` The tool refuses. The model
+   may try `bash` next, so answer `n`. At `step-8` the file is read without a
+   question. Remove the link with `rm docs`.
+2. Ask `Read README.md and quote its last line.` One read is enough, because the
+   end of the file is still there. At `step-8` it was cut off.
 
 ## Project layout
 

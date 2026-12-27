@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 
@@ -7,14 +8,21 @@ const SECRET_FILE = /^\.env(\..+)?$/i;
 
 export type Gate = (call: Anthropic.ToolUseBlock) => Promise<void>;
 
-function readsSecret({ name, input }: Anthropic.ToolUseBlock) {
+async function readsSecret({ name, input }: Anthropic.ToolUseBlock) {
   const { path } = (input ?? {}) as { path?: unknown };
-  return name === "read_file" && typeof path === "string" && SECRET_FILE.test(basename(resolve(path)));
+  if (name !== "read_file" || typeof path !== "string") {
+    return false;
+  }
+
+  // A link can hide the name of the file it opens.
+  const named = resolve(path);
+  const target = await realpath(named).catch(() => named);
+  return [named, target].some((file) => SECRET_FILE.test(basename(file)));
 }
 
 export function createGate(ask: (question: string) => Promise<string>): Gate {
   return async (call) => {
-    if (!ASK_FIRST.has(call.name) && !readsSecret(call)) {
+    if (!ASK_FIRST.has(call.name) && !(await readsSecret(call))) {
       return;
     }
 

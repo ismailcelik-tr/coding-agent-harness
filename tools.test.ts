@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
@@ -52,8 +52,8 @@ test("cuts long results, sharing the limit between calls", async () => {
   const [alone] = await runTools(coding.registry, [read("a")]);
   const [shared] = await runTools(coding.registry, [read("a"), read("b")]);
 
-  assert.match(String(alone?.content), new RegExp(`first ${MAX_RESULT_CHARS} of`));
-  assert.match(String(shared?.content), new RegExp(`first ${MAX_RESULT_CHARS / 2} of`));
+  assert.match(String(alone?.content), /Cut: 1 of/);
+  assert.match(String(shared?.content), new RegExp(`Cut: ${MAX_RESULT_CHARS / 2 + 1} of`));
 });
 
 test("read_file returns the contents", async () => {
@@ -93,6 +93,35 @@ test("bash reports a failure with its output", async () => {
   assert.equal(isError, true);
   assert.match(content, /Exit code 3/);
   assert.match(content, /before/);
+});
+
+test("a link that stays in the project works", async () => {
+  await symlink("notes.txt", "link.txt");
+
+  assert.deepEqual(await call("read_file", { path: "link.txt" }), { content: "one two two", isError: false });
+});
+
+test("a link out of the project is refused", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "outside-"));
+  await writeFile(join(outside, "secret.txt"), "secret");
+  await symlink(outside, "out");
+
+  const read = await call("read_file", { path: "out/secret.txt" });
+  const write = await call("write_file", { path: "out/new/a.txt", content: "" });
+
+  assert.match(read.content, /outside the project/);
+  assert.match(write.content, /outside the project/);
+  await assert.rejects(access(join(outside, "new")));
+});
+
+test("a link to a missing file is refused", async () => {
+  const target = join(await mkdtemp(join(tmpdir(), "outside-")), "new.txt");
+  await symlink(target, "broken");
+
+  const { content } = await call("write_file", { path: "broken", content: "" });
+
+  assert.match(content, /broken link/);
+  await assert.rejects(access(target));
 });
 
 const REJECTED = [

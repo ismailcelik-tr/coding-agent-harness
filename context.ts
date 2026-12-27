@@ -11,12 +11,15 @@ export type Conversation = {
   tokens: number;
 };
 
+// Keeps both ends: a file explains itself at the top, a failed command at the bottom.
 export function fit(text: string, limit: number) {
   if (text.length <= limit) {
     return text;
   }
 
-  return `${text.slice(0, limit)}\n[Cut: first ${limit} of ${text.length} characters. Ask for a smaller part.]`;
+  const head = text.slice(0, Math.ceil(limit / 2));
+  const tail = text.slice(text.length - Math.floor(limit / 2));
+  return `${head}\n[Cut: ${text.length - limit} of ${text.length} characters missing here. Ask for a smaller part.]\n${tail}`;
 }
 
 export function needsCompaction({ tokens }: Conversation) {

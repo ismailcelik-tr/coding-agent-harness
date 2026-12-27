@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import { createBudget, createGate } from "./guardrails.ts";
@@ -38,6 +41,17 @@ for (const { name, input, asks } of GATED) {
     assert.equal(questions, asks ? 1 : 0);
   });
 }
+
+test("asks before read_file follows a link to a .env file", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "harness-"));
+  await writeFile(join(folder, ".env"), "KEY=1");
+  await symlink(".env", join(folder, "settings"));
+  await symlink(tmpdir(), join(folder, "out"));
+  const gate = createGate(async () => "n");
+
+  await assert.rejects(gate(toolUse("read_file", { path: join(folder, "settings") })), /declined/);
+  await assert.rejects(gate(toolUse("read_file", { path: `${folder}/out/../settings` })), /declined/);
+});
 
 for (const answer of ["y", " YES "]) {
   test(`runs the call on ${JSON.stringify(answer)}`, async () => {

@@ -1,11 +1,13 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runAgent } from "./agent.ts";
-import { coding } from "./coding.ts";
+import { createCoding } from "./coding.ts";
 import type { Conversation } from "./context.ts";
 import type { AgentEvent, Emit } from "./events.ts";
 import { createGate } from "./guardrails.ts";
 import { createLead } from "./phases.ts";
+
+const coding = await createCoding();
 
 const FOLDER = ".sessions";
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;

@@ -3,6 +3,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 // Sized for a context of 8,192 tokens, Ollama's default here. Past that, the
 // oldest messages are dropped without an error.
 export const MAX_RESULT_CHARS = 6_000;
+export const MAX_INSTRUCTIONS_CHARS = 1_500;
+export const MAX_GIT_CHARS = 500;
 const COMPACT_AT_TOKENS = 4_500;
 const RECENT_MESSAGES = 2;
 

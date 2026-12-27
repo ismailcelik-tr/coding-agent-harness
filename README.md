@@ -22,6 +22,7 @@ adds the smallest piece that fixes it.
 | [7](#step-7-the-harness-as-a-service) | HTTP server with sessions that survive a restart | `step-7` |
 | [8](#step-8-a-client-for-the-server) | A terminal client for the server | `step-8` |
 | [9](#step-9-closing-two-gaps) | Checks that follow links, and cuts that keep the end | `step-9` |
+| [10](#step-10-knowing-the-repository) | Git state and `AGENTS.md` in the prompt | `step-10` |
 
 ## Setup
 
@@ -561,6 +562,44 @@ return `${head}\n[Cut: ${text.length - limit} of ${text.length} characters missi
 2. Ask `Read README.md and quote its last line.` One read is enough, because the
    end of the file is still there. At `step-8` it was cut off.
 
+## Step 10: Knowing the repository
+
+**Goal:** the agent starts with the facts it would otherwise have to look up.
+
+`Fix the tests` means little on its own. Which command runs them? What did you
+change since the last commit? The agent can find out with its tools, but only if
+it thinks of looking, and each call costs time.
+
+`createCoding` in `coding.ts` collects this before the first message:
+
+```ts
+const [status, commits, instructions] = await Promise.all([
+  runCommand("git status --short --branch").catch(() => "(not a Git repository)"),
+  runCommand("git log --oneline -5").catch(() => ""),
+  resolveInProject("AGENTS.md").then((path) => readFile(path, "utf8")).catch(() => ""),
+]);
+```
+
+The result goes at the end of the system prompt. `AGENTS.md` is a file where a
+project tells coding agents how to work in it.
+
+- **Take the snapshot once.** The system prompt starts every request. If it
+  changed between calls, the server could not reuse its work.
+- **Tell the model to use it.** With the facts alone, the model still ran `git`
+  first. One more sentence, "use it instead of running git", made that rare. It
+  is still only a request: a small model sometimes looks anyway.
+- **Keep it small.** It is part of every call. Git output is cut at 500 characters
+  each and `AGENTS.md` at 1,500.
+- **Instructions are not permissions.** `AGENTS.md` can come from someone else.
+  It can steer the model, but the gate still asks you.
+
+**Try it.** Restart the agent after each change, since it looks only once.
+
+1. Ask `Which branch am I on, and what was the last commit?` It usually answers
+   without a tool. At `step-9` it has to run `git`, and asks you first.
+2. Run `echo "End every answer with the word Roger." > AGENTS.md`, restart and say
+   `Hi.` Then remove the file with `rm AGENTS.md`.
+
 ## Project layout
 
 | File | Role |
@@ -572,7 +611,7 @@ return `${head}\n[Cut: ${text.length - limit} of ${text.length} characters missi
 | `events.ts` | The events an agent sends to its front end |
 | `agent.ts` | Inner loop: calls the model until it stops asking for tools |
 | `tools.ts` | `tool()` helper, and running the tools the model asks for |
-| `coding.ts` | Coding domain: system prompt and five tools |
+| `coding.ts` | Coding domain: system prompt, repository snapshot and five tools |
 | `browser.ts` | Browsing domain: system prompt and six tools |
 | `guardrails.ts` | Permission gate and budget |
 | `context.ts` | Cutting long results, and compaction |

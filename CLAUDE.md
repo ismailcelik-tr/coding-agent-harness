@@ -27,7 +27,8 @@ The agent never prints. It sends an `AgentEvent` (`events.ts`) through `emit`.
 
 A `Domain` is a system prompt and a registry: `coding.ts` or `browser.ts`. An
 `Agent` is a domain and a front end (`gate` and `emit`). The worker never gets
-`run_phase`, so phases cannot nest.
+`run_phase`, so phases cannot nest. `createCoding` adds a snapshot of the
+repository to the system prompt. Call it once per process.
 
 `guardrails.ts` holds the gate and the budget. Each front end creates the gate,
 because it owns the way to reach the person. `agent.ts` runs it through the

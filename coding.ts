@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { lstat, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fit, MAX_GIT_CHARS, MAX_INSTRUCTIONS_CHARS } from "./context.ts";
 import { type Domain, tool } from "./tools.ts";
 
 const COMMAND_TIMEOUT_MS = 60_000;
@@ -11,6 +12,9 @@ Look at the files before you answer. Do not guess what they contain.
 Do what the user asked and nothing more, then stop and answer briefly.
 If no tool can do what the user asked, say so.
 Long tool results are cut in the middle. To see another part, use bash with grep or sed -n.`;
+
+// Without this, the model runs git for facts it already has.
+const KNOWN_STATE = "You already know the Git state below. Use it instead of running git, unless files changed since.";
 
 // Follows links. The last parts of the path may not exist yet.
 async function realTarget(path: string): Promise<string> {
@@ -121,3 +125,27 @@ const registry = [
 ];
 
 export const coding: Domain = { system: SYSTEM, registry };
+
+async function describeProject() {
+  const [status, commits, instructions] = await Promise.all([
+    runCommand("git status --short --branch").catch(() => "(not a Git repository)"),
+    runCommand("git log --oneline -5").catch(() => ""),
+    resolveInProject("AGENTS.md").then((path) => readFile(path, "utf8")).catch(() => ""),
+  ]);
+
+  const parts = [KNOWN_STATE, `Git status:\n${fit(status.trim(), MAX_GIT_CHARS)}`];
+  if (commits) {
+    parts.push(`Latest commits:\n${fit(commits.trim(), MAX_GIT_CHARS)}`);
+  }
+
+  if (instructions) {
+    parts.push(`AGENTS.md, the instructions of this project:\n${fit(instructions.trim(), MAX_INSTRUCTIONS_CHARS)}`);
+  }
+
+  return parts.join("\n\n");
+}
+
+// Call it once per process: a system prompt that changes resets the cache.
+export async function createCoding(): Promise<Domain> {
+  return { ...coding, system: `${SYSTEM}\n\n${await describeProject()}` };
+}

@@ -41,7 +41,7 @@ test("a phase has the working tools and the same gate, but cannot start phases",
   await runTools(lead.registry, [phaseCall("a", "one")]);
 
   const names = (agent?: Agent) => agent?.registry.map(({ definition }) => definition.name);
-  assert.deepEqual(names(worker), ["list_files", "read_file", "write_file", "edit_file", "bash"]);
+  assert.deepEqual(names(worker), ["list_files", "search", "read_file", "write_file", "edit_file", "bash"]);
   assert.deepEqual(names(lead), [...(names(worker) ?? []), "run_phase"]);
   assert.equal(worker?.gate, gate);
   assert.ok(worker?.system.startsWith(coding.system));

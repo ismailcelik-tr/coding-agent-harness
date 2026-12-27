@@ -13,6 +13,8 @@ export type Conversation = {
   tokens: number;
 };
 
+const countLines = (text: string) => text.split("\n").length;
+
 // Keeps both ends: a file explains itself at the top, a failed command at the bottom.
 export function fit(text: string, limit: number) {
   if (text.length <= limit) {
@@ -21,7 +23,10 @@ export function fit(text: string, limit: number) {
 
   const head = text.slice(0, Math.ceil(limit / 2));
   const tail = text.slice(text.length - Math.floor(limit / 2));
-  return `${head}\n[Cut: ${text.length - limit} of ${text.length} characters missing here. Ask for a smaller part.]\n${tail}`;
+  const first = countLines(head);
+  const last = countLines(text.slice(0, text.length - tail.length));
+  const gap = `${text.length - limit} of ${text.length} characters missing here, in lines ${first}-${last} of this result`;
+  return `${head}\n[Cut: ${gap}. Ask for a smaller part.]\n${tail}`;
 }
 
 export function needsCompaction({ tokens }: Conversation) {

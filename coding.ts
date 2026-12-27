@@ -5,13 +5,22 @@ import { fit, MAX_GIT_CHARS, MAX_INSTRUCTIONS_CHARS } from "./context.ts";
 import { type Domain, tool } from "./tools.ts";
 
 const COMMAND_TIMEOUT_MS = 60_000;
+const NO_MATCHES = 1;
+// The gate asks before it opens a .env file. Search must not be a way around that.
+const SKIPPED = [
+  "--exclude-dir=.git",
+  "--exclude-dir=node_modules",
+  "--exclude-dir=.sessions",
+  "--exclude=.[eE][nN][vV]",
+  "--exclude=.[eE][nN][vV].*",
+];
 const PATH = "Path relative to the project root, e.g. src/index.ts";
 
 const SYSTEM = `You are a coding agent working in one project folder.
 Look at the files before you answer. Do not guess what they contain.
 Do what the user asked and nothing more, then stop and answer briefly.
 If no tool can do what the user asked, say so.
-Long tool results are cut in the middle. To see another part, use bash with grep or sed -n.`;
+Long tool results are cut in the middle. In a long file, search first, then use read_file with only the lines you need.`;
 
 // Without this, the model runs git for facts it already has.
 const KNOWN_STATE = "You already know the Git state below. Use it instead of running git, unless files changed since.";
@@ -59,6 +68,45 @@ function runCommand(command: string) {
   });
 }
 
+// Arguments go to grep as they are. A shell would run parts of the text.
+function grep(text: string, path: string) {
+  const args = ["-rniIF", ...SKIPPED, "-e", text, "--", path];
+
+  return new Promise<string>((done, fail) => {
+    execFile("grep", args, { timeout: COMMAND_TIMEOUT_MS }, (error, stdout, stderr) => {
+      if (stdout) {
+        done(stdout.trimEnd());
+        return;
+      }
+
+      if (error && error.code !== NO_MATCHES) {
+        fail(new Error(stderr || error.message));
+        return;
+      }
+
+      done("(no matches)");
+    });
+  });
+}
+
+function pickLines(text: string, range: string) {
+  if (!range) {
+    return text;
+  }
+
+  const [, from, to] = (/^(\d+)-(\d+)$/.exec(range) ?? []).map(Number);
+  if (!from || !to || from > to) {
+    throw new Error("lines must look like 20-60, or be empty for the whole file.");
+  }
+
+  const lines = text.split("\n");
+  if (from > lines.length) {
+    throw new Error(`The file has only ${lines.length} line(s).`);
+  }
+
+  return lines.slice(from - 1, to).join("\n");
+}
+
 const registry = [
   tool(
     "list_files",
@@ -72,10 +120,26 @@ const registry = [
   ),
 
   tool(
+    "search",
+    "Find text in the files of this project. Returns file:line:text for each match. Skips .env files and node_modules.",
+    {
+      text: "The exact text to find. Upper and lower case are the same.",
+      path: "File or folder relative to the project root. Use . for the whole project.",
+    },
+    async ({ text, path }) => {
+      if (!text) {
+        throw new Error("text must not be empty.");
+      }
+
+      return grep(text, relative(await realpath("."), await resolveInProject(path)) || ".");
+    },
+  ),
+
+  tool(
     "read_file",
-    "Read a text file in this project and return its contents.",
-    { path: PATH },
-    async ({ path }) => readFile(await resolveInProject(path), "utf8"),
+    "Read a text file in this project, or some of its lines.",
+    { path: PATH, lines: "Lines to read, e.g. 20-60. Use an empty string for the whole file." },
+    async ({ path, lines }) => pickLines(await readFile(await resolveInProject(path), "utf8"), lines.trim()),
   ),
 
   tool(

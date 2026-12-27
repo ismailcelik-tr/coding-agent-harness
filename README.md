@@ -23,6 +23,7 @@ adds the smallest piece that fixes it.
 | [8](#step-8-a-client-for-the-server) | A terminal client for the server | `step-8` |
 | [9](#step-9-closing-two-gaps) | Checks that follow links, and cuts that keep the end | `step-9` |
 | [10](#step-10-knowing-the-repository) | Git state and `AGENTS.md` in the prompt | `step-10` |
+| [11](#step-11-search-and-line-ranges) | Search, and reading part of a file | `step-11` |
 
 ## Setup
 
@@ -600,6 +601,49 @@ project tells coding agents how to work in it.
 2. Run `echo "End every answer with the word Roger." > AGENTS.md`, restart and say
    `Hi.` Then remove the file with `rm AGENTS.md`.
 
+## Step 11: Search and line ranges
+
+**Goal:** the agent finds and reads the right part of a file without asking you.
+
+Until now it had two ways to look inside a long file: read all of it and lose the
+middle, or run `grep` through `bash`, which stops for your `y`. Looking is
+harmless, so it should not need permission. Two changes in `coding.ts` fix that.
+
+**A `search` tool.** It runs `grep`, but only `grep`:
+
+```ts
+const args = ["-rniIF", ...SKIPPED, "-e", text, "--", path];
+execFile("grep", args, ...);
+```
+
+**Lines for `read_file`.** It takes a range such as `20-60`, or an empty string for
+the whole file. A search result names the line, so the model knows what to ask for.
+The notice in a cut result now names the missing lines too:
+
+```
+[Cut: 17402 of 23402 characters missing here, in lines 68-470 of this result. Ask for a smaller part.]
+```
+
+- **A narrow tool needs no permission.** `bash` can do anything, so it has to ask.
+  `search` can only look.
+- **Never build a command from the model's text.** `execFile` passes each argument
+  as it is. In a shell, a search for `$(rm -rf .)` would run it.
+- **A new tool can go around an old rule.** The gate asks before `read_file` opens
+  `.env`, but a search of the whole project would print its lines. So `SKIPPED`
+  leaves those files out.
+- **Tools work best as a pair.** Search finds the line, `read_file` shows what is
+  around it.
+
+**Try it**
+
+1. Ask `Where is MAX_RESULT_CHARS used?` You should see `search` and no question.
+   At `step-10` a search meant `bash`, which asks first.
+2. Ask `Find the heading "Step 5: Phases" in README.md and tell me its goal.` That
+   part is in the middle of a long file. It may read the whole
+   file first. When that is cut, it searches and reads only a few lines.
+3. Run `echo "KEY=needle" > .env` in a copy and ask `Search for needle.` The `.env`
+   file is not in the result.
+
 ## Project layout
 
 | File | Role |
@@ -611,7 +655,7 @@ project tells coding agents how to work in it.
 | `events.ts` | The events an agent sends to its front end |
 | `agent.ts` | Inner loop: calls the model until it stops asking for tools |
 | `tools.ts` | `tool()` helper, and running the tools the model asks for |
-| `coding.ts` | Coding domain: system prompt, repository snapshot and five tools |
+| `coding.ts` | Coding domain: system prompt, repository snapshot and six tools |
 | `browser.ts` | Browsing domain: system prompt and six tools |
 | `guardrails.ts` | Permission gate and budget |
 | `context.ts` | Cutting long results, and compaction |

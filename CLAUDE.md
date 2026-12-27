@@ -58,6 +58,8 @@ and `phases.ts` stay free of domain code.
   Tool failures go back with `is_error: true`; they never throw out of
   `runTools`.
 - A tool that changes anything or runs code goes in `ASK_FIRST`.
+- A tool that reads files must not return the contents of a `.env` file without
+  asking.
 - The default model is local. Ollama does not support `cache_control`,
   `tool_choice`, token counting or server-side compaction.
 

@@ -14,8 +14,11 @@ test("fit leaves a short result alone", () => {
   assert.equal(fit("abc", 3), "abc");
 });
 
-test("fit cuts the middle of a long result and says so", () => {
-  assert.equal(fit("abcdef", 4), "ab\n[Cut: 2 of 6 characters missing here. Ask for a smaller part.]\nef");
+test("fit cuts the middle of a long result and says which lines are gone", () => {
+  assert.equal(
+    fit("1\n2\n3\n4\n5\n6", 6),
+    "1\n2\n[Cut: 5 of 11 characters missing here, in lines 2-5 of this result. Ask for a smaller part.]\n5\n6",
+  );
 });
 
 test("compaction is due only near the limit", () => {

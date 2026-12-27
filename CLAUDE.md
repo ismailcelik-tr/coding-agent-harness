@@ -13,8 +13,12 @@ Run the last two before every commit.
 
 ## Layers
 
-`harness.ts` (input) → `agent.ts` (model loop) → `tools.ts` (tool execution).
-`print.ts` holds terminal output. Only `agent.ts` calls the model.
+`harness.ts` (input) → `agent.ts` (model loop) → `tools.ts` (tool dispatch).
+`coding.ts` is the registry that `agent.ts` passes to `runTools`. `print.ts`
+holds terminal output. Only `agent.ts` calls the model.
+
+To add a tool, add one `tool(...)` entry to `coding.ts`. `tools.ts` stays free
+of domain code.
 
 ## Rules
 
@@ -29,6 +33,9 @@ Run the last two before every commit.
   `runTools`.
 - The default model is local. Ollama does not support `cache_control`,
   `tool_choice`, token counting or server-side compaction.
+
+- Try changes that involve `bash` or `write_file` in a throwaway copy, not in
+  this repo.
 
 ## Steps
 

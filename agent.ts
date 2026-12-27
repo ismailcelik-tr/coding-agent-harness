@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { codingTools } from "./coding.ts";
 import { printEvent, printToolCall } from "./print.ts";
-import { runTools, tools } from "./tools.ts";
+import { runTools } from "./tools.ts";
 
 const MODEL = process.env.MODEL ?? "gemma4:12b";
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:11434";
@@ -14,7 +15,7 @@ export async function runAgent(messages: Anthropic.MessageParam[]) {
     const stream = client.messages.stream({
       model: MODEL,
       max_tokens: MAX_OUTPUT_TOKENS,
-      tools,
+      tools: codingTools.map(({ definition }) => definition),
       messages,
     });
 
@@ -38,6 +39,6 @@ export async function runAgent(messages: Anthropic.MessageParam[]) {
     }
 
     // Every tool_use needs its tool_result, all in one user message.
-    messages.push({ role: "user", content: await runTools(response.content) });
+    messages.push({ role: "user", content: await runTools(codingTools, response.content) });
   }
 }

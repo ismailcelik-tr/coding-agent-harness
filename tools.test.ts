@@ -1,44 +1,94 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, test } from "node:test";
 import type Anthropic from "@anthropic-ai/sdk";
+import { codingTools } from "./coding.ts";
 import { runTools } from "./tools.ts";
 
 function toolUse(id: string, name: string, input: unknown) {
   return { type: "tool_use", id, name, input } as Anthropic.ToolUseBlock;
 }
 
-test("reads a project file", async () => {
-  const [result] = await runTools([toolUse("a", "read_file", { path: "package.json" })]);
+async function call(name: string, input: unknown) {
+  const [result] = await runTools(codingTools, [toolUse("a", name, input)]);
+  assert.ok(result);
+  return { content: String(result.content), isError: result.is_error === true };
+}
 
-  assert.equal(result?.tool_use_id, "a");
-  assert.equal(result?.is_error, undefined);
-  assert.match(String(result?.content), /"name": "coding-agent-harness"/);
+beforeEach(async () => {
+  process.chdir(await mkdtemp(join(tmpdir(), "harness-")));
+  await writeFile("notes.txt", "one two two");
 });
 
 test("returns one result per tool_use, in order", async () => {
   const text = { type: "text", text: "Reading.", citations: null } as Anthropic.TextBlock;
-  const results = await runTools([
+  const results = await runTools(codingTools, [
     text,
     toolUse("a", "read_file", { path: "missing.txt" }),
-    toolUse("b", "read_file", { path: "package.json" }),
+    toolUse("b", "read_file", { path: "notes.txt" }),
   ]);
 
   assert.deepEqual(results.map((result) => result.tool_use_id), ["a", "b"]);
   assert.deepEqual(results.map((result) => result.is_error), [true, undefined]);
 });
 
+test("read_file returns the contents", async () => {
+  assert.deepEqual(await call("read_file", { path: "notes.txt" }), { content: "one two two", isError: false });
+});
+
+test("write_file creates missing folders", async () => {
+  const { isError } = await call("write_file", { path: "src/deep/a.txt", content: "hi" });
+
+  assert.equal(isError, false);
+  assert.equal(await readFile("src/deep/a.txt", "utf8"), "hi");
+});
+
+test("list_files marks folders", async () => {
+  await call("write_file", { path: "src/a.txt", content: "" });
+
+  assert.equal((await call("list_files", { path: "." })).content, "notes.txt\nsrc/");
+});
+
+test("edit_file replaces a unique text literally", async () => {
+  const { isError } = await call("edit_file", { path: "notes.txt", old_text: "one", new_text: "$& 1" });
+
+  assert.equal(isError, false);
+  assert.equal(await readFile("notes.txt", "utf8"), "$& 1 two two");
+});
+
+test("bash runs in the project and returns its output", async () => {
+  const { content, isError } = await call("bash", { command: "pwd; echo oops >&2" });
+
+  assert.equal(isError, false);
+  assert.equal(content, `${await realpath(process.cwd())}\noops\n`);
+});
+
+test("bash reports a failure with its output", async () => {
+  const { content, isError } = await call("bash", { command: "echo before; exit 3" });
+
+  assert.equal(isError, true);
+  assert.match(content, /Exit code 3/);
+  assert.match(content, /before/);
+});
+
 const REJECTED = [
   { name: "a parent path", tool: "read_file", input: { path: "../secret.txt" }, message: /outside the project/ },
-  { name: "an absolute path", tool: "read_file", input: { path: "/etc/hosts" }, message: /outside the project/ },
-  { name: "a missing path", tool: "read_file", input: {}, message: /path must be a string/ },
+  { name: "an absolute path", tool: "write_file", input: { path: "/etc/x", content: "" }, message: /outside the project/ },
+  { name: "a missing input", tool: "read_file", input: {}, message: /path must be a string/ },
   { name: "an unknown tool", tool: "fly", input: {}, message: /Unknown tool: fly/ },
+  { name: "an ambiguous edit", tool: "edit_file", input: { path: "notes.txt", old_text: "two", new_text: "x" }, message: /found 2 times/ },
+  { name: "an edit without a match", tool: "edit_file", input: { path: "notes.txt", old_text: "ten", new_text: "x" }, message: /found 0 times/ },
+  { name: "an empty edit target", tool: "edit_file", input: { path: "notes.txt", old_text: "", new_text: "x" }, message: /old_text must not be empty/ },
 ];
 
 for (const { name, tool, input, message } of REJECTED) {
   test(`returns an error for ${name}`, async () => {
-    const [result] = await runTools([toolUse("a", tool, input)]);
+    const { content, isError } = await call(tool, input);
 
-    assert.equal(result?.is_error, true);
-    assert.match(String(result?.content), message);
+    assert.equal(isError, true);
+    assert.match(content, message);
+    assert.equal(await readFile("notes.txt", "utf8"), "one two two");
   });
 }

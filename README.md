@@ -14,7 +14,7 @@ adds the smallest piece that fixes it.
 |---|---|---|
 | [0](#step-0-the-conversation-loop) | Conversation loop with memory | `step-0` |
 | [1](#step-1-one-tool-and-a-second-loop) | File reading and the tool loop | `step-1` |
-| 2 | Tool registry: list, write, edit, shell | planned |
+| [2](#step-2-a-tool-registry) | Tool registry: list, write, edit, shell | `step-2` |
 | 3 | Budgets and permission gate | planned |
 | 4 | Context limits and compaction | planned |
 | 5 | Phases with fresh contexts | planned |
@@ -36,6 +36,10 @@ npm start
 ```
 
 Exit with `Ctrl+C`.
+
+> **Warning:** the agent can run shell commands and write files without asking
+> you first. Step 3 adds a permission gate. Until then, run it only on a copy or
+> on work you have committed, and do not ask it to delete things.
 
 To use another model or server, set `MODEL` or `BASE_URL`. The model must
 support tool calling, and the server must speak the Anthropic Messages API.
@@ -162,13 +166,68 @@ question no longer fits, and the agent may answer something you never asked.
 Ask it to read `node_modules/@anthropic-ai/sdk/CHANGELOG.md` to see this. Step 4
 deals with it.
 
+## Step 2: A tool registry
+
+**Goal:** give the agent the tools that make it a coding agent.
+
+With one tool, its description and its code can live apart. With five, they
+drift. A small helper in `tools.ts` keeps them together: a definition the model
+reads, and a function the harness runs.
+
+```ts
+tool(
+  "read_file",
+  "Read a text file in this project and return its contents.",
+  { path: "Path relative to the project root, e.g. src/index.ts" },
+  ({ path }) => readFile(resolveInProject(path), "utf8"),
+)
+```
+
+The registry in `coding.ts` is an array of these. The model gets every
+definition, and `runTool` finds the function by name:
+
+```ts
+const match = registry.find(({ definition }) => definition.name === call.name);
+if (!match) {
+  throw new Error(`Unknown tool: ${call.name}`);
+}
+
+return match.run(call.input);
+```
+
+| Tool | Does |
+|---|---|
+| `list_files` | Lists one folder |
+| `read_file` | Reads a file |
+| `write_file` | Creates or replaces a file |
+| `edit_file` | Replaces a text that appears exactly once |
+| `bash` | Runs a command, for up to 60 seconds |
+
+- **The registry is the domain.** Swap these five tools for browser tools and
+  the same loop becomes a browser agent.
+- **Descriptions are prompts.** They are all the model knows about a tool, so
+  say when to use it and when not to.
+- **Refuse ambiguous edits.** `edit_file` fails when the text appears zero times
+  or more than once, and says which. The model can then send a longer match.
+- **Return the output of failed commands.** An exit code alone does not tell the
+  model what to fix.
+
+**Try it**
+
+1. Ask `Create an AGENTS.md file for this project.` Now the file appears.
+2. Ask `Add hello.ts that prints today's date, then run it with node.` Watch it
+   write, run, and react to errors.
+3. Look at what it changed with `git status`, and at the commands it chose. You
+   approved none of them. Step 3 fixes that.
+
 ## Project layout
 
 | File | Role |
 |---|---|
 | `harness.ts` | Outer loop: reads your input |
 | `agent.ts` | Inner loop: calls the model until it stops asking for tools |
-| `tools.ts` | Tool definitions and the code that runs them |
+| `tools.ts` | `tool()` helper, and running the tools the model asks for |
+| `coding.ts` | The registry: five coding tools |
 | `print.ts` | Terminal output |
 
 ## Development

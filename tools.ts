@@ -1,48 +1,47 @@
-import { readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 
-const ROOT = process.cwd();
+export type Tool = {
+  definition: Anthropic.Tool;
+  run: (input: unknown) => Promise<string>;
+};
 
-export const tools: Anthropic.Tool[] = [
-  {
-    name: "read_file",
-    description: "Read a text file in this project and return its contents.",
-    input_schema: {
-      type: "object",
-      properties: {
-        path: { type: "string", description: "Path relative to the project root, e.g. src/index.ts" },
-      },
-      required: ["path"],
+// Every parameter is a required string. `params` maps each name to its description.
+export function tool<Name extends string>(
+  name: string,
+  description: string,
+  params: Record<Name, string>,
+  run: (args: Record<Name, string>) => Promise<string>,
+): Tool {
+  const names = Object.keys(params) as Name[];
+  const properties = Object.fromEntries(
+    names.map((param) => [param, { type: "string", description: params[param] }]),
+  );
+
+  return {
+    definition: { name, description, input_schema: { type: "object", properties, required: names } },
+    run: async (input) => {
+      const args = (input ?? {}) as Record<Name, string>;
+      for (const param of names) {
+        if (typeof args[param] !== "string") {
+          throw new Error(`${param} must be a string.`);
+        }
+      }
+
+      return run(args);
     },
-  },
-];
-
-function resolveInProject(path: unknown) {
-  if (typeof path !== "string") {
-    throw new Error("path must be a string.");
-  }
-
-  const absolute = resolve(ROOT, path);
-  const fromRoot = relative(ROOT, absolute);
-  if (fromRoot.split("/")[0] === ".." || isAbsolute(fromRoot)) {
-    throw new Error(`${path} is outside the project. Use a path relative to the project root.`);
-  }
-
-  return absolute;
+  };
 }
 
-async function runTool(name: string, input: unknown) {
-  const args = (input ?? {}) as Record<string, unknown>;
-
-  if (name === "read_file") {
-    return readFile(resolveInProject(args.path), "utf8");
+async function runTool(registry: Tool[], call: Anthropic.ToolUseBlock) {
+  const match = registry.find(({ definition }) => definition.name === call.name);
+  if (!match) {
+    throw new Error(`Unknown tool: ${call.name}`);
   }
 
-  throw new Error(`Unknown tool: ${name}`);
+  return match.run(call.input);
 }
 
-export async function runTools(content: Anthropic.ContentBlock[]) {
+export async function runTools(registry: Tool[], content: Anthropic.ContentBlock[]) {
   const results: Anthropic.ToolResultBlockParam[] = [];
 
   for (const block of content) {
@@ -52,7 +51,7 @@ export async function runTools(content: Anthropic.ContentBlock[]) {
 
     const result = { type: "tool_result", tool_use_id: block.id } as const;
     try {
-      results.push({ ...result, content: await runTool(block.name, block.input) });
+      results.push({ ...result, content: await runTool(registry, block) });
     } catch (error) {
       // The model can recover from an error it can see.
       const message = error instanceof Error ? error.message : String(error);

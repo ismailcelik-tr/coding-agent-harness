@@ -20,6 +20,7 @@ adds the smallest piece that fixes it.
 | [5](#step-5-phases) | Phases with fresh contexts | `step-5` |
 | [6](#step-6-a-different-domain) | A browsing agent on the same loop | `step-6` |
 | [7](#step-7-the-harness-as-a-service) | HTTP server with sessions that survive a restart | `step-7` |
+| [8](#step-8-a-client-for-the-server) | A terminal client for the server | `step-8` |
 
 ## Setup
 
@@ -470,34 +471,46 @@ to `.sessions/<id>.json` after each task.
   listens on `127.0.0.1` only, and refuses requests that a web page sends through
   another host name.
 
-**Try it.** Start the server:
+A task that is running when the server stops is lost. Only finished tasks are
+saved. To use another port, set `PORT`.
+
+These routes are for programs, not for typing by hand. Step 8 adds a client, and
+that is the easy way to try this step.
+
+## Step 8: A client for the server
+
+**Goal:** talk to the server as easily as to the terminal agent.
+
+`chat.ts` looks like `npm start`, but holds no agent. It sends your text, shows
+the events, and sends back your answer when the agent asks for permission:
+
+```ts
+print(event);
+if (event.type === "question") {
+  await reply(id, event.text);
+}
+```
+
+It shows events with the same `print` as the terminal agent, since both speak
+`AgentEvent`.
+
+- **The client carries the session id.** It keeps the last one in
+  `.sessions/last`, so you never see it.
+- **The client can leave at any time.** When it comes back, it asks any waiting
+  question again and shows how the task ended.
+
+**Try it.** Start the server in one terminal and the client in another:
 
 ```sh
 npm run serve
+npm run chat
 ```
 
-In a second terminal, create a session and give it a task:
-
-```sh
-ID=$(curl -s -X POST localhost:3000/sessions | jq -r .id); echo $ID
-curl -N localhost:3000/sessions/$ID/events -d '{"text":"My name is Ada. Create hi.txt containing the word hi."}'
-```
-
-It stops at a `question` event. Answer from a third terminal, with the same id:
-
-```sh
-curl localhost:3000/sessions/<id>/answers -d '{"text":"y"}'
-```
-
-Then stop the server with `Ctrl+C`, start it again, and ask the same session for
-your name. Compare that with step 0. To print only the reply:
-
-```sh
-curl -sN localhost:3000/sessions/$ID/events -d '{"text":"What is my name?"}' | jq -rj 'select(.type == "text").text'
-```
-
-A task that is running when the server stops is lost. Only finished tasks are
-saved. To use another port, set `PORT`.
+1. Say `My name is Ada.` Stop both with `Ctrl+C`, start both again, and ask
+   `What is my name?` In step 0 it forgot. Now it knows.
+2. Ask `Create hi.txt containing the word hi.` Press `Ctrl+C` in the client at
+   the `y/N` question, then run `npm run chat` again. The question is still there.
+3. Run `npm run chat new` to start a new conversation.
 
 ## Project layout
 
@@ -505,6 +518,7 @@ saved. To use another port, set `PORT`.
 |---|---|
 | `harness.ts` | Terminal front end: reads your input |
 | `server.ts` | HTTP front end |
+| `chat.ts` | Terminal client for the server |
 | `session.ts` | Sessions: running a task, questions, saving to disk |
 | `events.ts` | The events an agent sends to its front end |
 | `agent.ts` | Inner loop: calls the model until it stops asking for tools |

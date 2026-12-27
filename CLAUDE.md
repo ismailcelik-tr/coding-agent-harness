@@ -9,6 +9,7 @@ repo doubles as a guide: readers follow `README.md` and compare with the tags.
 - `npm run browse`: run the browsing agent (also needs
   `npx playwright install chromium`)
 - `npm run serve`: run the coding agent as an HTTP server on port 3000
+- `npm run chat`: terminal client for that server; `npm run chat new` starts over
 - `npm test`: everything except the model calls
 - `npm run typecheck`: type check
 
@@ -22,14 +23,15 @@ and worker) → `agent.ts` (model loop) → `tools.ts` (tool dispatch). Only
 
 The agent never prints. It sends an `AgentEvent` (`events.ts`) through `emit`.
 `print.ts` shows events in the terminal; `session.ts` stores and streams them.
+`chat.ts` is only a client: it talks HTTP and never imports the agent.
 
 A `Domain` is a system prompt and a registry: `coding.ts` or `browser.ts`. An
-`Agent` is a domain and a front end (`gate` and `emit`). The worker never gets `run_phase`, so phases
-cannot nest.
+`Agent` is a domain and a front end (`gate` and `emit`). The worker never gets
+`run_phase`, so phases cannot nest.
 
 `guardrails.ts` holds the gate and the budget. Each front end creates the gate,
-because it owns the way to reach the person. `agent.ts` runs it through the `before` hook of
-`runTools`; the lead and the workers share it. `context.ts` holds result
+because it owns the way to reach the person. `agent.ts` runs it through the
+`before` hook of `runTools`; the lead and the workers share it. `context.ts` holds result
 cutting and compaction.
 
 To add a tool, add one `tool(...)` entry to its domain. `tools.ts`, `agent.ts`

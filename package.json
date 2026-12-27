@@ -12,6 +12,7 @@
     "start": "node harness.ts",
     "browse": "node harness.ts browser",
     "serve": "node server.ts",
+    "chat": "node chat.ts",
     "typecheck": "tsc",
     "test": "node --test"
   },

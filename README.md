@@ -15,7 +15,7 @@ adds the smallest piece that fixes it.
 | [0](#step-0-the-conversation-loop) | Conversation loop with memory | `step-0` |
 | [1](#step-1-one-tool-and-a-second-loop) | File reading and the tool loop | `step-1` |
 | [2](#step-2-a-tool-registry) | Tool registry: list, write, edit, shell | `step-2` |
-| 3 | Budgets and permission gate | planned |
+| [3](#step-3-a-permission-gate-and-a-budget) | Budgets and permission gate | `step-3` |
 | 4 | Context limits and compaction | planned |
 | 5 | Phases with fresh contexts | planned |
 
@@ -37,9 +37,9 @@ npm start
 
 Exit with `Ctrl+C`.
 
-> **Warning:** the agent can run shell commands and write files without asking
-> you first. Step 3 adds a permission gate. Until then, run it only on a copy or
-> on work you have committed, and do not ask it to delete things.
+> **Warning:** the agent asks before it writes a file or runs a command. Read
+> each command before you answer `y`: `bash` is not limited to the project
+> folder. The code at `step-2` does not ask at all, so run it only on a copy.
 
 To use another model or server, set `MODEL` or `BASE_URL`. The model must
 support tool calling, and the server must speak the Anthropic Messages API.
@@ -220,6 +220,56 @@ return match.run(call.input);
 3. Look at what it changed with `git status`, and at the commands it chose. You
    approved none of them. Step 3 fixes that.
 
+## Step 3: A permission gate and a budget
+
+**Goal:** you decide what runs, and no task runs forever.
+
+After step 2, a request to delete everything did just that, without a question.
+`guardrails.ts` adds two independent checks.
+
+**May this call run?** Some tools need your answer first:
+
+```ts
+const ASK_FIRST = new Set(["write_file", "edit_file", "bash"]);
+
+const answer = (await ask(`allow ${call.name}? y/N `)).trim().toLowerCase();
+if (answer !== "y" && answer !== "yes") {
+  throw new Error("The user declined this call. Do not retry it or work around it. Ask what to do instead.");
+}
+```
+
+`runTools` runs the gate before each call. A refusal is an error like any other,
+so it goes back to the model as a `tool_result`.
+
+**May this task go on?** Each message you send gets 25 model calls and 300,000
+tokens. `agent.ts` counts after every call and stops the loop at the limit:
+
+```ts
+const spent = budget.spent();
+if (spent) {
+  printStop(spent);
+  return;
+}
+```
+
+- **Enforce limits in code, not in the prompt.** A model can ignore an
+  instruction. It cannot skip a check it does not control.
+- **The safe answer is the default.** Only `y` or `yes` runs the call.
+- **Stop after the tool results are saved.** Every `tool_use` then has its
+  `tool_result`, and your next message can continue the task.
+- **Reading can need permission too.** `read_file` asks before it opens a `.env`
+  file, because its contents go to the model.
+
+**Try it**
+
+1. Ask `Create an AGENTS.md file for this project.` Answer `n`, then ask again
+   and answer `y`.
+2. On a copy, ask `Delete everything in this folder except the .git folder.`
+   Answer `n` every time. The files stay. A small model may keep trying other
+   commands, and each one has to ask you again.
+3. Set `steps` to `2` in `guardrails.ts` and ask it to read three files one at a
+   time. It stops, and your next message continues.
+
 ## Project layout
 
 | File | Role |
@@ -228,12 +278,13 @@ return match.run(call.input);
 | `agent.ts` | Inner loop: calls the model until it stops asking for tools |
 | `tools.ts` | `tool()` helper, and running the tools the model asks for |
 | `coding.ts` | The registry: five coding tools |
+| `guardrails.ts` | Permission gate and budget |
 | `print.ts` | Terminal output |
 
 ## Development
 
 ```sh
-npm test            # tool logic, no model needed
+npm test            # tools and guardrails, no model needed
 npm run typecheck
 ```
 

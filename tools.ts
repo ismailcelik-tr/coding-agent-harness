@@ -41,7 +41,12 @@ async function runTool(registry: Tool[], call: Anthropic.ToolUseBlock) {
   return match.run(call.input);
 }
 
-export async function runTools(registry: Tool[], content: Anthropic.ContentBlock[]) {
+// `before` runs ahead of each call and stops it by throwing.
+export async function runTools(
+  registry: Tool[],
+  content: Anthropic.ContentBlock[],
+  before: (call: Anthropic.ToolUseBlock) => Promise<void> = async () => {},
+) {
   const results: Anthropic.ToolResultBlockParam[] = [];
 
   for (const block of content) {
@@ -51,6 +56,7 @@ export async function runTools(registry: Tool[], content: Anthropic.ContentBlock
 
     const result = { type: "tool_result", tool_use_id: block.id } as const;
     try {
+      await before(block);
       results.push({ ...result, content: await runTool(registry, block) });
     } catch (error) {
       // The model can recover from an error it can see.

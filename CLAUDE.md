@@ -6,7 +6,7 @@ repo doubles as a guide: readers follow `README.md` and compare with the tags.
 ## Commands
 
 - `npm start`: run the agent (needs Ollama running)
-- `npm test`: tool logic, no model needed
+- `npm test`: tools and guardrails, no model needed
 - `npm run typecheck`: type check
 
 Run the last two before every commit.
@@ -16,6 +16,10 @@ Run the last two before every commit.
 `harness.ts` (input) → `agent.ts` (model loop) → `tools.ts` (tool dispatch).
 `coding.ts` is the registry that `agent.ts` passes to `runTools`. `print.ts`
 holds terminal output. Only `agent.ts` calls the model.
+
+`guardrails.ts` holds the gate and the budget. `harness.ts` creates the gate,
+because it owns the terminal. `agent.ts` runs it through the `before` hook of
+`runTools`.
 
 To add a tool, add one `tool(...)` entry to `coding.ts`. `tools.ts` stays free
 of domain code.
@@ -31,6 +35,7 @@ of domain code.
 - Every `tool_use` gets exactly one `tool_result`, all in one user message.
   Tool failures go back with `is_error: true`; they never throw out of
   `runTools`.
+- A tool that changes anything or runs code goes in `ASK_FIRST`.
 - The default model is local. Ollama does not support `cache_control`,
   `tool_choice`, token counting or server-side compaction.
 

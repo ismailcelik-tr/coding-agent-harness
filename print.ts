@@ -33,3 +33,7 @@ export function printEvent(event: Anthropic.MessageStreamEvent) {
 export function printToolCall(call: Anthropic.ToolUseBlock) {
   console.log(styleText("cyan", `\ntool> ${call.name} ${JSON.stringify(call.input)}`));
 }
+
+export function printStop(spent: string) {
+  console.log(styleText("yellow", `\nstopped> ${spent} used on this task. Send a message to continue.`));
+}

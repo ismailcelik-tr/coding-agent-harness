@@ -34,6 +34,16 @@ test("returns one result per tool_use, in order", async () => {
   assert.deepEqual(results.map((result) => result.is_error), [true, undefined]);
 });
 
+test("a call stopped beforehand never runs and reports why", async () => {
+  const [result] = await runTools(codingTools, [toolUse("a", "write_file", { path: "notes.txt", content: "" })], async () => {
+    throw new Error("declined");
+  });
+
+  assert.equal(result?.is_error, true);
+  assert.equal(result?.content, "declined");
+  assert.equal(await readFile("notes.txt", "utf8"), "one two two");
+});
+
 test("read_file returns the contents", async () => {
   assert.deepEqual(await call("read_file", { path: "notes.txt" }), { content: "one two two", isError: false });
 });

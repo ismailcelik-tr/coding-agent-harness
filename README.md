@@ -26,11 +26,6 @@ Exit with `Ctrl+C`.
 | `MODEL` | `gemma4:12b` | Model name |
 | `BASE_URL` | `http://localhost:11434` | Server that speaks the Anthropic Messages API |
 
-## Why the Anthropic SDK with a local model?
-
-The SDK is an HTTP client for the Messages API format. Ollama serves the same
-format at `/v1/messages`, so the model behind it can be anything.
-
 ## Progress
 
 - [x] Conversation loop with in-memory history

@@ -19,6 +19,7 @@ adds the smallest piece that fixes it.
 | [4](#step-4-context-limits-and-compaction) | Context limits and compaction | `step-4` |
 | [5](#step-5-phases) | Phases with fresh contexts | `step-5` |
 | [6](#step-6-a-different-domain) | A browsing agent on the same loop | `step-6` |
+| [7](#step-7-the-harness-as-a-service) | HTTP server with sessions that survive a restart | `step-7` |
 
 ## Setup
 
@@ -432,11 +433,80 @@ profile, so the agent has none of your logins or cookies.
 
 To hide the browser window, run `HEADLESS=1 npm run browse`.
 
+## Step 7: The harness as a service
+
+**Goal:** use the agent from any program, and keep a conversation after a restart.
+
+Until now the agent wrote straight to the terminal, and the history died with
+the process. Two changes fix that.
+
+**The agent sends events.** It no longer prints. It calls `emit`, and the front
+end decides what to do with each event:
+
+```ts
+agent.emit({ type: "tool", name: call.name, input: call.input });
+```
+
+`harness.ts` passes `print`. `server.ts` writes each event to the HTTP response
+as one line of JSON. The loop does not know which one it is talking to.
+
+**A session holds the history.** `session.ts` saves the messages and the events
+to `.sessions/<id>.json` after each task.
+
+| Route | Does |
+|---|---|
+| `POST /sessions` | Creates a session and returns its `id` |
+| `POST /sessions/:id/events` | Sends `{"text": "..."}` and streams the events |
+| `POST /sessions/:id/answers` | Answers a waiting question, such as `allow bash? y/N` |
+| `GET /sessions/:id/events` | Returns everything that happened so far |
+
+- **Permission becomes a message.** The gate still waits for a person. The
+  question goes out as an event and the answer comes in as a request.
+- **The task does not depend on the client.** If the client leaves, the task goes
+  on. Read the result later with `GET`.
+- **One task per session at a time.** Two tasks writing to one history would mix
+  it up, so the second request gets a `409`.
+- **Keep it on your machine.** This server can run commands and has no login. It
+  listens on `127.0.0.1` only, and refuses requests that a web page sends through
+  another host name.
+
+**Try it.** Start the server:
+
+```sh
+npm run serve
+```
+
+In a second terminal, create a session and give it a task:
+
+```sh
+ID=$(curl -s -X POST localhost:3000/sessions | jq -r .id); echo $ID
+curl -N localhost:3000/sessions/$ID/events -d '{"text":"My name is Ada. Create hi.txt containing the word hi."}'
+```
+
+It stops at a `question` event. Answer from a third terminal, with the same id:
+
+```sh
+curl localhost:3000/sessions/<id>/answers -d '{"text":"y"}'
+```
+
+Then stop the server with `Ctrl+C`, start it again, and ask the same session for
+your name. Compare that with step 0. To print only the reply:
+
+```sh
+curl -sN localhost:3000/sessions/$ID/events -d '{"text":"What is my name?"}' | jq -rj 'select(.type == "text").text'
+```
+
+A task that is running when the server stops is lost. Only finished tasks are
+saved. To use another port, set `PORT`.
+
 ## Project layout
 
 | File | Role |
 |---|---|
-| `harness.ts` | Outer loop: reads your input |
+| `harness.ts` | Terminal front end: reads your input |
+| `server.ts` | HTTP front end |
+| `session.ts` | Sessions: running a task, questions, saving to disk |
+| `events.ts` | The events an agent sends to its front end |
 | `agent.ts` | Inner loop: calls the model until it stops asking for tools |
 | `tools.ts` | `tool()` helper, and running the tools the model asks for |
 | `coding.ts` | Coding domain: system prompt and five tools |
@@ -444,7 +514,7 @@ To hide the browser window, run `HEADLESS=1 npm run browse`.
 | `guardrails.ts` | Permission gate and budget |
 | `context.ts` | Cutting long results, and compaction |
 | `phases.ts` | The lead agent and `run_phase` |
-| `print.ts` | Terminal output |
+| `print.ts` | Shows events in the terminal |
 
 ## Development
 

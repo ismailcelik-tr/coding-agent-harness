@@ -8,6 +8,7 @@ repo doubles as a guide: readers follow `README.md` and compare with the tags.
 - `npm start`: run the coding agent (needs Ollama running)
 - `npm run browse`: run the browsing agent (also needs
   `npx playwright install chromium`)
+- `npm run serve`: run the coding agent as an HTTP server on port 3000
 - `npm test`: everything except the model calls
 - `npm run typecheck`: type check
 
@@ -15,16 +16,19 @@ Run the last two before every commit.
 
 ## Layers
 
-`harness.ts` (input) → `phases.ts` (lead and worker) → `agent.ts` (model loop)
-→ `tools.ts` (tool dispatch). `print.ts` holds terminal output. Only `agent.ts`
-calls the model.
+`harness.ts` (terminal) or `server.ts` → `session.ts` (HTTP) → `phases.ts` (lead
+and worker) → `agent.ts` (model loop) → `tools.ts` (tool dispatch). Only
+`agent.ts` calls the model.
+
+The agent never prints. It sends an `AgentEvent` (`events.ts`) through `emit`.
+`print.ts` shows events in the terminal; `session.ts` stores and streams them.
 
 A `Domain` is a system prompt and a registry: `coding.ts` or `browser.ts`. An
-`Agent` is a domain and a gate. The worker never gets `run_phase`, so phases
+`Agent` is a domain and a front end (`gate` and `emit`). The worker never gets `run_phase`, so phases
 cannot nest.
 
-`guardrails.ts` holds the gate and the budget. `harness.ts` creates the gate,
-because it owns the terminal. `agent.ts` runs it through the `before` hook of
+`guardrails.ts` holds the gate and the budget. Each front end creates the gate,
+because it owns the way to reach the person. `agent.ts` runs it through the `before` hook of
 `runTools`; the lead and the workers share it. `context.ts` holds result
 cutting and compaction.
 
@@ -38,6 +42,8 @@ and `phases.ts` stay free of domain code.
   objects instead of enums. Import local files with the `.ts` extension.
 - Runtime dependencies are `@anthropic-ai/sdk` and `playwright`. Only
   `browser.ts` imports `playwright`.
+- The server can run commands and has no login. Keep it on `127.0.0.1`, and keep
+  the `isLocal` check on every route.
 - The browsing domain never gets file or shell tools: it reads untrusted pages.
 - `messages` is append-only. Push the whole `response.content`, never only
   the text. Only `compact` in `context.ts` may replace the history.

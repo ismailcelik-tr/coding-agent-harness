@@ -1,54 +1,46 @@
 import { styleText } from "node:util";
-import type Anthropic from "@anthropic-ai/sdk";
+import type { AgentEvent } from "./events.ts";
 
-export function printEvent(event: Anthropic.MessageStreamEvent) {
-  if (event.type === "content_block_start" && event.content_block.type === "thinking") {
-    process.stdout.write(styleText("dim", "\nthinking> "));
-    return;
+let last: AgentEvent["type"] | undefined;
+
+function format(event: AgentEvent) {
+  switch (event.type) {
+    case "tool":
+      return styleText("cyan", `\ntool> ${event.name} ${JSON.stringify(event.input)}`);
+    case "usage":
+      return styleText("dim", `usage> ${event.prompt} prompt tokens (${event.cached} cached), ${event.output} out, ${event.seconds}s`);
+    case "compact":
+      return styleText("yellow", `\ncompact> older messages replaced with a summary:\n${event.summary}`);
+    case "phase":
+      return styleText("magenta", `\nphase> ${event.state}`);
+    case "stopped":
+      return styleText("yellow", `\nstopped> ${event.reason} used on this task. Send a message to continue.`);
+    case "error":
+      return styleText("red", `\nerror> ${event.message}`);
   }
+}
 
-  if (event.type === "content_block_start" && event.content_block.type === "text") {
-    process.stdout.write("\nagent> ");
-    return;
-  }
+export function print(event: AgentEvent) {
+  const continues = last === event.type;
+  const afterPiece = last === "thinking" || last === "text";
+  last = event.type;
 
-  if (event.type === "content_block_stop") {
+  if (afterPiece && !continues) {
     process.stdout.write("\n");
+  }
+
+  if (event.type === "thinking") {
+    process.stdout.write(styleText("dim", `${continues ? "" : "\nthinking> "}${event.text}`));
     return;
   }
 
-  if (event.type !== "content_block_delta") {
+  if (event.type === "text") {
+    process.stdout.write(`${continues ? "" : "\nagent> "}${event.text}`);
     return;
   }
 
-  if (event.delta.type === "thinking_delta") {
-    process.stdout.write(styleText("dim", event.delta.thinking));
+  const line = format(event);
+  if (line) {
+    console.log(line);
   }
-
-  if (event.delta.type === "text_delta") {
-    process.stdout.write(event.delta.text);
-  }
-}
-
-export function printToolCall(call: Anthropic.ToolUseBlock) {
-  console.log(styleText("cyan", `\ntool> ${call.name} ${JSON.stringify(call.input)}`));
-}
-
-export function printStop(spent: string) {
-  console.log(styleText("yellow", `\nstopped> ${spent} used on this task. Send a message to continue.`));
-}
-
-export function printUsage(usage: Anthropic.Usage, startedAt: number) {
-  const cached = usage.cache_read_input_tokens ?? 0;
-  const prompt = usage.input_tokens + cached;
-  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
-  console.log(styleText("dim", `usage> ${prompt} prompt tokens (${cached} cached), ${usage.output_tokens} out, ${seconds}s`));
-}
-
-export function printCompaction(summary: string) {
-  console.log(styleText("yellow", `\ncompact> older messages replaced with a summary:\n${summary}`));
-}
-
-export function printPhase(state: "started" | "finished") {
-  console.log(styleText("magenta", `\nphase> ${state}`));
 }

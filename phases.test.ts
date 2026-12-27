@@ -7,7 +7,8 @@ import type { Conversation } from "./context.ts";
 import { createLead } from "./phases.ts";
 import { runTools } from "./tools.ts";
 
-const gate = async () => {};
+const gate: Agent["gate"] = async () => {};
+const frontend = { gate, emit: () => {} };
 
 function phaseCall(id: string, brief: string) {
   return { type: "tool_use", id, name: "run_phase", input: { brief } } as Anthropic.ToolUseBlock;
@@ -15,7 +16,7 @@ function phaseCall(id: string, brief: string) {
 
 test("each phase starts empty, with only its brief", async () => {
   const runs: { conversation: Conversation; task: string }[] = [];
-  const lead = createLead(coding, gate, async (_agent, conversation, task) => {
+  const lead = createLead(coding, frontend, async (_agent, conversation, task) => {
     runs.push({ conversation: structuredClone(conversation), task });
     conversation.messages.push({ role: "user", content: task });
     return `did ${task}`;
@@ -32,7 +33,7 @@ test("each phase starts empty, with only its brief", async () => {
 
 test("a phase has the working tools and the same gate, but cannot start phases", async () => {
   let worker: Agent | undefined;
-  const lead = createLead(coding, gate, async (agent) => {
+  const lead = createLead(coding, frontend, async (agent) => {
     worker = agent;
     return "done";
   });
@@ -48,7 +49,7 @@ test("a phase has the working tools and the same gate, but cannot start phases",
 });
 
 test("a phase without a note says so", async () => {
-  const lead = createLead(coding, gate, async () => "");
+  const lead = createLead(coding, frontend, async () => "");
   const [result] = await runTools(lead.registry, [phaseCall("a", "one")]);
 
   assert.match(String(result?.content), /no note/);

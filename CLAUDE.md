@@ -6,7 +6,7 @@ repo doubles as a guide: readers follow `README.md` and compare with the tags.
 ## Commands
 
 - `npm start`: run the agent (needs Ollama running)
-- `npm test`: tools and guardrails, no model needed
+- `npm test`: tools, guardrails and context, no model needed
 - `npm run typecheck`: type check
 
 Run the last two before every commit.
@@ -19,7 +19,7 @@ holds terminal output. Only `agent.ts` calls the model.
 
 `guardrails.ts` holds the gate and the budget. `harness.ts` creates the gate,
 because it owns the terminal. `agent.ts` runs it through the `before` hook of
-`runTools`.
+`runTools`. `context.ts` holds result cutting and compaction.
 
 To add a tool, add one `tool(...)` entry to `coding.ts`. `tools.ts` stays free
 of domain code.
@@ -31,7 +31,11 @@ of domain code.
   objects instead of enums. Import local files with the `.ts` extension.
 - `@anthropic-ai/sdk` is the only runtime dependency.
 - `messages` is append-only. Push the whole `response.content`, never only
-  the text.
+  the text. Only `compact` in `context.ts` may replace the history.
+- Every request starts with `prefix` in `agent.ts`. Put nothing in it that
+  changes between calls, or the server cannot reuse its cache.
+- The limits in `context.ts` fit a context of 8,192 tokens. Change them
+  together.
 - Every `tool_use` gets exactly one `tool_result`, all in one user message.
   Tool failures go back with `is_error: true`; they never throw out of
   `runTools`.

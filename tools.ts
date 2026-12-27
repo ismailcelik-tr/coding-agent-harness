@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { fit, MAX_RESULT_CHARS } from "./context.ts";
 
 export type Tool = {
   definition: Anthropic.Tool;
@@ -47,21 +48,19 @@ export async function runTools(
   content: Anthropic.ContentBlock[],
   before: (call: Anthropic.ToolUseBlock) => Promise<void> = async () => {},
 ) {
+  const calls = content.filter((block) => block.type === "tool_use");
+  const limit = Math.floor(MAX_RESULT_CHARS / calls.length);
   const results: Anthropic.ToolResultBlockParam[] = [];
 
-  for (const block of content) {
-    if (block.type !== "tool_use") {
-      continue;
-    }
-
-    const result = { type: "tool_result", tool_use_id: block.id } as const;
+  for (const call of calls) {
+    const result = { type: "tool_result", tool_use_id: call.id } as const;
     try {
-      await before(block);
-      results.push({ ...result, content: await runTool(registry, block) });
+      await before(call);
+      results.push({ ...result, content: fit(await runTool(registry, call), limit) });
     } catch (error) {
       // The model can recover from an error it can see.
       const message = error instanceof Error ? error.message : String(error);
-      results.push({ ...result, content: message, is_error: true });
+      results.push({ ...result, content: fit(message, limit), is_error: true });
     }
   }
 

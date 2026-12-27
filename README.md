@@ -16,7 +16,7 @@ adds the smallest piece that fixes it.
 | [1](#step-1-one-tool-and-a-second-loop) | File reading and the tool loop | `step-1` |
 | [2](#step-2-a-tool-registry) | Tool registry: list, write, edit, shell | `step-2` |
 | [3](#step-3-a-permission-gate-and-a-budget) | Budgets and permission gate | `step-3` |
-| 4 | Context limits and compaction | planned |
+| [4](#step-4-context-limits-and-compaction) | Context limits and compaction | `step-4` |
 | 5 | Phases with fresh contexts | planned |
 
 ## Setup
@@ -161,7 +161,7 @@ This inner loop is what turns a chatbot into an agent.
 3. Ask `Create an AGENTS.md file for this project.` It can only read. Step 2
    fixes that.
 
-**Known limit:** a file larger than the model's context fails silently. Your
+**Known limit at this step:** a file larger than the model's context fails silently. Your
 question no longer fits, and the agent may answer something you never asked.
 Ask it to read `node_modules/@anthropic-ai/sdk/CHANGELOG.md` to see this. Step 4
 deals with it.
@@ -270,6 +270,59 @@ if (spent) {
 3. Set `steps` to `2` in `guardrails.ts` and ask it to read three files one at a
    time. It stops, and your next message continues.
 
+## Step 4: Context limits and compaction
+
+**Goal:** keep long tasks inside the model's context.
+
+Every call sends the whole conversation again, so each file the agent reads
+makes all later calls bigger. The default context here is 8,192 tokens. Past
+that, the oldest messages are dropped without an error, your question first.
+
+**Cut long results.** `runTools` limits the results of one step to 6,000
+characters in total, and says what is missing:
+
+```ts
+return `${text.slice(0, limit)}\n[Cut: first ${limit} of ${text.length} characters. Ask for a smaller part.]`;
+```
+
+**Compact early.** At 4,500 tokens, `context.ts` asks the model to summarize the
+conversation, then replaces everything before the last exchange:
+
+```ts
+conversation.messages = [{ role: "user", content }, ...recent];
+```
+
+**Keep the start of every request identical.** The server can then reuse the work
+it did on the last call. The usage line shows how much:
+
+```
+usage> 3631 prompt tokens (2677 cached), 84 out, 6.2s
+```
+
+This step also adds a short system prompt that tells the model its role, and how
+to read a long file in parts.
+
+- **Leave room before the limit.** The next tool result and the reply must still
+  fit after the check.
+- **Never trust the summary with the request.** The harness puts your current
+  request back word for word.
+- **A summary loses detail.** Tell the model what must survive. Without that, it
+  dropped a fact the user had stated, because it had nothing to do with the task.
+- **Compaction resets the cache.** The history changes, so the next call starts
+  almost from zero. Do it rarely.
+
+**Try it**
+
+1. Ask `Read node_modules/@anthropic-ai/sdk/CHANGELOG.md and tell me the newest
+   version.` This is the file that made the agent lose the question in step 1.
+2. Say `My lucky number is 47. Read README.md, then agent.ts, then coding.ts,
+   then tools.ts, one at a time.` Watch the prompt grow until `compact>` appears.
+3. Ask `What is my lucky number?` The original message is gone. Only the summary
+   can answer.
+
+To use a larger context, raise it in Ollama and change the two limits in
+`context.ts` to match.
+
 ## Project layout
 
 | File | Role |
@@ -279,12 +332,13 @@ if (spent) {
 | `tools.ts` | `tool()` helper, and running the tools the model asks for |
 | `coding.ts` | The registry: five coding tools |
 | `guardrails.ts` | Permission gate and budget |
+| `context.ts` | Cutting long results, and compaction |
 | `print.ts` | Terminal output |
 
 ## Development
 
 ```sh
-npm test            # tools and guardrails, no model needed
+npm test            # tools, guardrails and context, no model needed
 npm run typecheck
 ```
 

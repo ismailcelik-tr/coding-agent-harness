@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import { codingTools } from "./coding.ts";
+import { MAX_RESULT_CHARS } from "./context.ts";
 import { runTools } from "./tools.ts";
 
 function toolUse(id: string, name: string, input: unknown) {
@@ -42,6 +43,17 @@ test("a call stopped beforehand never runs and reports why", async () => {
   assert.equal(result?.is_error, true);
   assert.equal(result?.content, "declined");
   assert.equal(await readFile("notes.txt", "utf8"), "one two two");
+});
+
+test("cuts long results, sharing the limit between calls", async () => {
+  await writeFile("long.txt", "x".repeat(MAX_RESULT_CHARS + 1));
+  const read = (id: string) => toolUse(id, "read_file", { path: "long.txt" });
+
+  const [alone] = await runTools(codingTools, [read("a")]);
+  const [shared] = await runTools(codingTools, [read("a"), read("b")]);
+
+  assert.match(String(alone?.content), new RegExp(`first ${MAX_RESULT_CHARS} of`));
+  assert.match(String(shared?.content), new RegExp(`first ${MAX_RESULT_CHARS / 2} of`));
 });
 
 test("read_file returns the contents", async () => {

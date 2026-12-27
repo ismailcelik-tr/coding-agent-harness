@@ -1,13 +1,13 @@
 import { createInterface } from "node:readline/promises";
-import type Anthropic from "@anthropic-ai/sdk";
 import { runAgent } from "./agent.ts";
+import type { Conversation } from "./context.ts";
 import { createGate } from "./guardrails.ts";
 
 const terminal = createInterface({ input: process.stdin, output: process.stdout });
 terminal.on("close", () => process.exit(0));
 
 const gate = createGate((question) => terminal.question(question));
-const messages: Anthropic.MessageParam[] = [];
+const conversation: Conversation = { messages: [], tokens: 0 };
 
 while (true) {
   const ask = (await terminal.question("\nyou> ")).trim();
@@ -15,6 +15,5 @@ while (true) {
     continue;
   }
 
-  messages.push({ role: "user", content: ask });
-  await runAgent(messages, gate);
+  await runAgent(conversation, ask, gate);
 }

@@ -25,6 +25,11 @@ export function createGate(ask: (question: string) => Promise<string>): Gate {
   };
 }
 
+export function countTokens(usage: Anthropic.Usage) {
+  const cached = (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+  return usage.input_tokens + cached + usage.output_tokens;
+}
+
 export function createBudget(limits = LIMITS) {
   let steps = 0;
   let tokens = 0;
@@ -32,8 +37,7 @@ export function createBudget(limits = LIMITS) {
   return {
     add(usage: Anthropic.Usage) {
       steps += 1;
-      tokens += usage.input_tokens + usage.output_tokens;
-      tokens += (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+      tokens += countTokens(usage);
     },
 
     // Says which limit was reached, if any.

@@ -37,3 +37,14 @@ export function printToolCall(call: Anthropic.ToolUseBlock) {
 export function printStop(spent: string) {
   console.log(styleText("yellow", `\nstopped> ${spent} used on this task. Send a message to continue.`));
 }
+
+export function printUsage(usage: Anthropic.Usage, startedAt: number) {
+  const cached = usage.cache_read_input_tokens ?? 0;
+  const prompt = usage.input_tokens + cached;
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  console.log(styleText("dim", `usage> ${prompt} prompt tokens (${cached} cached), ${usage.output_tokens} out, ${seconds}s`));
+}
+
+export function printCompaction(summary: string) {
+  console.log(styleText("yellow", `\ncompact> older messages replaced with a summary:\n${summary}`));
+}

@@ -5,7 +5,9 @@ repo doubles as a guide: readers follow `README.md` and compare with the tags.
 
 ## Commands
 
-- `npm start`: run the agent (needs Ollama running)
+- `npm start`: run the coding agent (needs Ollama running)
+- `npm run browse`: run the browsing agent (also needs
+  `npx playwright install chromium`)
 - `npm test`: everything except the model calls
 - `npm run typecheck`: type check
 
@@ -14,26 +16,29 @@ Run the last two before every commit.
 ## Layers
 
 `harness.ts` (input) → `phases.ts` (lead and worker) → `agent.ts` (model loop)
-→ `tools.ts` (tool dispatch). `coding.ts` is the registry. `print.ts` holds
-terminal output. Only `agent.ts` calls the model.
+→ `tools.ts` (tool dispatch). `print.ts` holds terminal output. Only `agent.ts`
+calls the model.
 
-An `Agent` is a system prompt, a registry and a gate. The worker never gets
-`run_phase`, so phases cannot nest.
+A `Domain` is a system prompt and a registry: `coding.ts` or `browser.ts`. An
+`Agent` is a domain and a gate. The worker never gets `run_phase`, so phases
+cannot nest.
 
 `guardrails.ts` holds the gate and the budget. `harness.ts` creates the gate,
 because it owns the terminal. `agent.ts` runs it through the `before` hook of
 `runTools`; the lead and the workers share it. `context.ts` holds result
 cutting and compaction.
 
-To add a tool, add one `tool(...)` entry to `coding.ts`. `tools.ts` stays free
-of domain code.
+To add a tool, add one `tool(...)` entry to its domain. `tools.ts`, `agent.ts`
+and `phases.ts` stay free of domain code.
 
 ## Rules
 
 - Node runs the `.ts` files directly. No build step, so only erasable
   TypeScript syntax: no `enum`, no parameter properties. Use `as const`
   objects instead of enums. Import local files with the `.ts` extension.
-- `@anthropic-ai/sdk` is the only runtime dependency.
+- Runtime dependencies are `@anthropic-ai/sdk` and `playwright`. Only
+  `browser.ts` imports `playwright`.
+- The browsing domain never gets file or shell tools: it reads untrusted pages.
 - `messages` is append-only. Push the whole `response.content`, never only
   the text. Only `compact` in `context.ts` may replace the history.
 - Every request starts with `prefix` in `agent.ts`. Put nothing in it that

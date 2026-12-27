@@ -2,7 +2,7 @@ import { basename, resolve } from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 
 const LIMITS = { steps: 25, tokens: 300_000 };
-const ASK_FIRST = new Set(["write_file", "edit_file", "bash"]);
+const ASK_FIRST = new Set(["write_file", "edit_file", "bash", "click", "fill_field"]);
 const SECRET_FILE = /^\.env(\..+)?$/i;
 
 export type Gate = (call: Anthropic.ToolUseBlock) => Promise<void>;

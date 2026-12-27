@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { compact, type Conversation, needsCompaction } from "./context.ts";
 import { countTokens, createBudget, type Gate } from "./guardrails.ts";
 import { printCompaction, printEvent, printStop, printToolCall, printUsage } from "./print.ts";
-import { runTools, type Tool } from "./tools.ts";
+import { type Domain, runTools } from "./tools.ts";
 
 const MODEL = process.env.MODEL ?? "gemma4:12b";
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:11434";
@@ -17,11 +17,7 @@ Then list what was done, which files matter, facts found, and what is left to do
 // Ollama ignores the key, but the SDK requires one.
 const client = new Anthropic({ baseURL: BASE_URL, apiKey: "ollama" });
 
-export type Agent = {
-  system: string;
-  registry: Tool[];
-  gate: Gate;
-};
+export type Agent = Domain & { gate: Gate };
 
 function textOf(content: Anthropic.ContentBlock[]) {
   return content.map((block) => (block.type === "text" ? block.text : "")).join("");

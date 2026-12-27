@@ -6,6 +6,12 @@ export type Tool = {
   run: (input: unknown) => Promise<string>;
 };
 
+// What an agent is for: its instructions and the tools it can use.
+export type Domain = {
+  system: string;
+  registry: Tool[];
+};
+
 // Every parameter is a required string. `params` maps each name to its description.
 export function tool<Name extends string>(
   name: string,

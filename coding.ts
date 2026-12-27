@@ -1,10 +1,16 @@
 import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { tool } from "./tools.ts";
+import { type Domain, tool } from "./tools.ts";
 
 const COMMAND_TIMEOUT_MS = 60_000;
 const PATH = "Path relative to the project root, e.g. src/index.ts";
+
+const SYSTEM = `You are a coding agent working in one project folder.
+Look at the files before you answer. Do not guess what they contain.
+Do what the user asked and nothing more, then stop and answer briefly.
+If no tool can do what the user asked, say so.
+Long tool results are cut. To see another part, use bash with grep or sed -n.`;
 
 function resolveInProject(path: string) {
   const absolute = resolve(path);
@@ -31,7 +37,7 @@ function runCommand(command: string) {
   });
 }
 
-export const codingTools = [
+const registry = [
   tool(
     "list_files",
     "List the files and folders in one folder of this project. Folders end with a slash.",
@@ -95,3 +101,5 @@ export const codingTools = [
     ({ command }) => runCommand(command),
   ),
 ];
+
+export const coding: Domain = { system: SYSTEM, registry };

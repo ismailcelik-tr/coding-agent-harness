@@ -1,5 +1,7 @@
 import { createInterface } from "node:readline/promises";
 import { runAgent } from "./agent.ts";
+import { createBrowsing } from "./browser.ts";
+import { coding } from "./coding.ts";
 import type { Conversation } from "./context.ts";
 import { createGate } from "./guardrails.ts";
 import { createLead } from "./phases.ts";
@@ -7,14 +9,16 @@ import { createLead } from "./phases.ts";
 const terminal = createInterface({ input: process.stdin, output: process.stdout });
 terminal.on("close", () => process.exit(0));
 
-const lead = createLead(createGate((question) => terminal.question(question)));
+const ask = (question: string) => terminal.question(question);
+const domain = process.argv[2] === "browser" ? createBrowsing(ask) : coding;
+const lead = createLead(domain, createGate(ask));
 const conversation: Conversation = { messages: [], tokens: 0 };
 
 while (true) {
-  const ask = (await terminal.question("\nyou> ")).trim();
-  if (!ask) {
+  const task = (await ask("\nyou> ")).trim();
+  if (!task) {
     continue;
   }
 
-  await runAgent(lead, conversation, ask);
+  await runAgent(lead, conversation, task);
 }

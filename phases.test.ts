@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Agent } from "./agent.ts";
+import { coding } from "./coding.ts";
 import type { Conversation } from "./context.ts";
 import { createLead } from "./phases.ts";
 import { runTools } from "./tools.ts";
@@ -14,7 +15,7 @@ function phaseCall(id: string, brief: string) {
 
 test("each phase starts empty, with only its brief", async () => {
   const runs: { conversation: Conversation; task: string }[] = [];
-  const lead = createLead(gate, async (_agent, conversation, task) => {
+  const lead = createLead(coding, gate, async (_agent, conversation, task) => {
     runs.push({ conversation: structuredClone(conversation), task });
     conversation.messages.push({ role: "user", content: task });
     return `did ${task}`;
@@ -31,7 +32,7 @@ test("each phase starts empty, with only its brief", async () => {
 
 test("a phase has the working tools and the same gate, but cannot start phases", async () => {
   let worker: Agent | undefined;
-  const lead = createLead(gate, async (agent) => {
+  const lead = createLead(coding, gate, async (agent) => {
     worker = agent;
     return "done";
   });
@@ -42,10 +43,12 @@ test("a phase has the working tools and the same gate, but cannot start phases",
   assert.deepEqual(names(worker), ["list_files", "read_file", "write_file", "edit_file", "bash"]);
   assert.deepEqual(names(lead), [...(names(worker) ?? []), "run_phase"]);
   assert.equal(worker?.gate, gate);
+  assert.ok(worker?.system.startsWith(coding.system));
+  assert.ok(lead.system.startsWith(coding.system));
 });
 
 test("a phase without a note says so", async () => {
-  const lead = createLead(gate, async () => "");
+  const lead = createLead(coding, gate, async () => "");
   const [result] = await runTools(lead.registry, [phaseCall("a", "one")]);
 
   assert.match(String(result?.content), /no note/);

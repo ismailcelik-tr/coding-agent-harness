@@ -18,6 +18,7 @@ adds the smallest piece that fixes it.
 | [3](#step-3-a-permission-gate-and-a-budget) | Budgets and permission gate | `step-3` |
 | [4](#step-4-context-limits-and-compaction) | Context limits and compaction | `step-4` |
 | [5](#step-5-phases) | Phases with fresh contexts | `step-5` |
+| [6](#step-6-a-different-domain) | A browsing agent on the same loop | `step-6` |
 
 ## Setup
 
@@ -32,7 +33,14 @@ ollama pull gemma4:12b
 git clone https://github.com/ismailcelik-tr/coding-agent-harness.git
 cd coding-agent-harness
 npm install
-npm start
+npm start           # coding agent
+```
+
+For the browsing agent from step 6, download its browser once:
+
+```sh
+npx playwright install chromium
+npm run browse      # browsing agent
 ```
 
 Exit with `Ctrl+C`.
@@ -57,6 +65,8 @@ git checkout step-0       # the code as it was after step 0
 git diff step-0 step-1    # everything step 1 changed
 git checkout main         # back to the latest step
 ```
+
+Run `npm install` after you switch, since step 6 adds a dependency.
 
 ## Step 0: The conversation loop
 
@@ -374,6 +384,54 @@ gate, and returns its final text. The lead and the worker are two such agents.
 3. Ask something small, such as `What is the license in package.json?` It needs
    no phase.
 
+## Step 6: A different domain
+
+**Goal:** turn the coding agent into a browsing agent without touching the loop.
+
+A domain is a system prompt and a registry. `browser.ts` is a second one, next
+to `coding.ts`, and `harness.ts` picks between them:
+
+```ts
+const domain = process.argv[2] === "browser" ? createBrowsing(ask) : coding;
+const lead = createLead(domain, createGate(ask));
+```
+
+The loop, budget, compaction and phases stay as they were.
+
+| Tool | Does |
+|---|---|
+| `open_page` | Opens an address and returns the page text |
+| `list_links` | Lists links that contain some text |
+| `find_text` | Finds text on a page that was cut |
+| `click` | Clicks a link or button |
+| `fill_field` | Types into a field |
+| `ask_person` | Asks you to make a choice |
+
+[Playwright](https://playwright.dev) drives a separate Chromium with an empty
+profile, so the agent has none of your logins or cookies.
+
+- **Give each domain only its own tools.** This agent reads pages that anyone can
+  write, so it gets no file or shell access. A page that tries to trick it finds
+  little to misuse.
+- **Page text is data.** The system prompt says so, but a model can still be
+  fooled. The missing tools and the gate are what protect you.
+- **The gate follows the risk.** Reading a page is free. `click` and
+  `fill_field` can send or buy something, so they ask first.
+- **Some choices belong to the person.** With `ask_person` the model can ask in
+  the middle of a task instead of guessing.
+- **Refuse ambiguous clicks.** Like `edit_file`, `click` fails unless the name
+  matches exactly one link or button.
+
+**Try it** with `npm run browse`:
+
+1. Ask `Open https://news.ycombinator.com and tell me the titles and points of
+   the top 3 stories.` Compare the answer with the page.
+2. Ask `Open either https://example.com or https://example.org, but ask me which
+   one first.` An `answer>` prompt appears.
+3. Ask `Read package.json.` It cannot: this agent has no file tools.
+
+To hide the browser window, run `HEADLESS=1 npm run browse`.
+
 ## Project layout
 
 | File | Role |
@@ -381,10 +439,11 @@ gate, and returns its final text. The lead and the worker are two such agents.
 | `harness.ts` | Outer loop: reads your input |
 | `agent.ts` | Inner loop: calls the model until it stops asking for tools |
 | `tools.ts` | `tool()` helper, and running the tools the model asks for |
-| `coding.ts` | The registry: five coding tools |
+| `coding.ts` | Coding domain: system prompt and five tools |
+| `browser.ts` | Browsing domain: system prompt and six tools |
 | `guardrails.ts` | Permission gate and budget |
 | `context.ts` | Cutting long results, and compaction |
-| `phases.ts` | System prompts, the lead agent and `run_phase` |
+| `phases.ts` | The lead agent and `run_phase` |
 | `print.ts` | Terminal output |
 
 ## Development

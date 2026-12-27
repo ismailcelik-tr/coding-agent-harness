@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import type Anthropic from "@anthropic-ai/sdk";
-import { codingTools } from "./coding.ts";
+import { coding } from "./coding.ts";
 import { MAX_RESULT_CHARS } from "./context.ts";
 import { runTools } from "./tools.ts";
 
@@ -13,7 +13,7 @@ function toolUse(id: string, name: string, input: unknown) {
 }
 
 async function call(name: string, input: unknown) {
-  const [result] = await runTools(codingTools, [toolUse("a", name, input)]);
+  const [result] = await runTools(coding.registry, [toolUse("a", name, input)]);
   assert.ok(result);
   return { content: String(result.content), isError: result.is_error === true };
 }
@@ -25,7 +25,7 @@ beforeEach(async () => {
 
 test("returns one result per tool_use, in order", async () => {
   const text = { type: "text", text: "Reading.", citations: null } as Anthropic.TextBlock;
-  const results = await runTools(codingTools, [
+  const results = await runTools(coding.registry, [
     text,
     toolUse("a", "read_file", { path: "missing.txt" }),
     toolUse("b", "read_file", { path: "notes.txt" }),
@@ -36,7 +36,7 @@ test("returns one result per tool_use, in order", async () => {
 });
 
 test("a call stopped beforehand never runs and reports why", async () => {
-  const [result] = await runTools(codingTools, [toolUse("a", "write_file", { path: "notes.txt", content: "" })], async () => {
+  const [result] = await runTools(coding.registry, [toolUse("a", "write_file", { path: "notes.txt", content: "" })], async () => {
     throw new Error("declined");
   });
 
@@ -49,8 +49,8 @@ test("cuts long results, sharing the limit between calls", async () => {
   await writeFile("long.txt", "x".repeat(MAX_RESULT_CHARS + 1));
   const read = (id: string) => toolUse(id, "read_file", { path: "long.txt" });
 
-  const [alone] = await runTools(codingTools, [read("a")]);
-  const [shared] = await runTools(codingTools, [read("a"), read("b")]);
+  const [alone] = await runTools(coding.registry, [read("a")]);
+  const [shared] = await runTools(coding.registry, [read("a"), read("b")]);
 
   assert.match(String(alone?.content), new RegExp(`first ${MAX_RESULT_CHARS} of`));
   assert.match(String(shared?.content), new RegExp(`first ${MAX_RESULT_CHARS / 2} of`));

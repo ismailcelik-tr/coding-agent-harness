@@ -48,3 +48,7 @@ export function printUsage(usage: Anthropic.Usage, startedAt: number) {
 export function printCompaction(summary: string) {
   console.log(styleText("yellow", `\ncompact> older messages replaced with a summary:\n${summary}`));
 }
+
+export function printPhase(state: "started" | "finished") {
+  console.log(styleText("magenta", `\nphase> ${state}`));
+}

@@ -17,7 +17,7 @@ adds the smallest piece that fixes it.
 | [2](#step-2-a-tool-registry) | Tool registry: list, write, edit, shell | `step-2` |
 | [3](#step-3-a-permission-gate-and-a-budget) | Budgets and permission gate | `step-3` |
 | [4](#step-4-context-limits-and-compaction) | Context limits and compaction | `step-4` |
-| 5 | Phases with fresh contexts | planned |
+| [5](#step-5-phases) | Phases with fresh contexts | `step-5` |
 
 ## Setup
 
@@ -323,6 +323,57 @@ to read a long file in parts.
 To use a larger context, raise it in Ollama and change the two limits in
 `context.ts` to match.
 
+## Step 5: Phases
+
+**Goal:** finish long jobs without one long conversation.
+
+Every extra step is another chance to go wrong. If each step works 99% of the
+time, a job of 120 steps in a row finishes about 30% of the time. Compaction
+keeps such a job inside the context, but it does not make it more reliable.
+
+A phase is one part of the job, done by a fresh agent. It starts with an empty
+history, sees only its brief, and returns a short note.
+
+```
+you> ──► lead ──► run_phase(brief) ──► worker: own history, own budget
+          ▲                               │
+          └───────── short note ◄─────────┘
+```
+
+`runAgent` already is a whole agent, so a phase is just a tool that calls it:
+
+```ts
+const runPhase = tool("run_phase", "Hand one part of the job to a fresh agent...", { brief: "..." },
+  async ({ brief }) => runAgent(worker, { messages: [], tokens: 0 }, brief),
+);
+```
+
+For that, `runAgent` now takes an `Agent`, made of a system prompt, tools and a
+gate, and returns its final text. The lead and the worker are two such agents.
+
+- **The brief is all the worker knows.** Exact paths and facts from earlier
+  notes must be in it.
+- **The note is all the lead sees.** The files a worker reads never enter the
+  lead's history, which stays small.
+- **The lead checks each note.** If a part failed, it can run that part again
+  instead of starting the job over.
+- **Workers cannot start phases.** They get the coding tools only, so phases
+  never nest.
+- **The gate still applies.** A worker asks you before it writes or runs
+  anything.
+- **Each phase has its own budget.** A job with many phases can use far more
+  than 25 model calls in total.
+
+**Try it**
+
+1. Ask `Count the lines in package.json, then the lines in package-lock.json.
+   Use phases.` Look for `phase> started` and `phase> finished`.
+2. Ask `Use phases: describe README.md, then coding.ts, then guardrails.ts, each
+   in one sentence.` Compare the prompt tokens inside a phase with those of the
+   lead after it.
+3. Ask something small, such as `What is the license in package.json?` It needs
+   no phase.
+
 ## Project layout
 
 | File | Role |
@@ -333,12 +384,13 @@ To use a larger context, raise it in Ollama and change the two limits in
 | `coding.ts` | The registry: five coding tools |
 | `guardrails.ts` | Permission gate and budget |
 | `context.ts` | Cutting long results, and compaction |
+| `phases.ts` | System prompts, the lead agent and `run_phase` |
 | `print.ts` | Terminal output |
 
 ## Development
 
 ```sh
-npm test            # tools, guardrails and context, no model needed
+npm test            # everything except the model calls
 npm run typecheck
 ```
 

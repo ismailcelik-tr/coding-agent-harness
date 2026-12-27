@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type Anthropic from "@anthropic-ai/sdk";
+import type { Agent } from "./agent.ts";
+import type { Conversation } from "./context.ts";
+import { createLead } from "./phases.ts";
+import { runTools } from "./tools.ts";
+
+const gate = async () => {};
+
+function phaseCall(id: string, brief: string) {
+  return { type: "tool_use", id, name: "run_phase", input: { brief } } as Anthropic.ToolUseBlock;
+}
+
+test("each phase starts empty, with only its brief", async () => {
+  const runs: { conversation: Conversation; task: string }[] = [];
+  const lead = createLead(gate, async (_agent, conversation, task) => {
+    runs.push({ conversation: structuredClone(conversation), task });
+    conversation.messages.push({ role: "user", content: task });
+    return `did ${task}`;
+  });
+
+  const results = await runTools(lead.registry, [phaseCall("a", "one"), phaseCall("b", "two")]);
+
+  assert.deepEqual(runs, [
+    { conversation: { messages: [], tokens: 0 }, task: "one" },
+    { conversation: { messages: [], tokens: 0 }, task: "two" },
+  ]);
+  assert.deepEqual(results.map((result) => result.content), ["did one", "did two"]);
+});
+
+test("a phase has the working tools and the same gate, but cannot start phases", async () => {
+  let worker: Agent | undefined;
+  const lead = createLead(gate, async (agent) => {
+    worker = agent;
+    return "done";
+  });
+
+  await runTools(lead.registry, [phaseCall("a", "one")]);
+
+  const names = (agent?: Agent) => agent?.registry.map(({ definition }) => definition.name);
+  assert.deepEqual(names(worker), ["list_files", "read_file", "write_file", "edit_file", "bash"]);
+  assert.deepEqual(names(lead), [...(names(worker) ?? []), "run_phase"]);
+  assert.equal(worker?.gate, gate);
+});
+
+test("a phase without a note says so", async () => {
+  const lead = createLead(gate, async () => "");
+  const [result] = await runTools(lead.registry, [phaseCall("a", "one")]);
+
+  assert.match(String(result?.content), /no note/);
+});

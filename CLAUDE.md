@@ -6,20 +6,24 @@ repo doubles as a guide: readers follow `README.md` and compare with the tags.
 ## Commands
 
 - `npm start`: run the agent (needs Ollama running)
-- `npm test`: tools, guardrails and context, no model needed
+- `npm test`: everything except the model calls
 - `npm run typecheck`: type check
 
 Run the last two before every commit.
 
 ## Layers
 
-`harness.ts` (input) → `agent.ts` (model loop) → `tools.ts` (tool dispatch).
-`coding.ts` is the registry that `agent.ts` passes to `runTools`. `print.ts`
-holds terminal output. Only `agent.ts` calls the model.
+`harness.ts` (input) → `phases.ts` (lead and worker) → `agent.ts` (model loop)
+→ `tools.ts` (tool dispatch). `coding.ts` is the registry. `print.ts` holds
+terminal output. Only `agent.ts` calls the model.
+
+An `Agent` is a system prompt, a registry and a gate. The worker never gets
+`run_phase`, so phases cannot nest.
 
 `guardrails.ts` holds the gate and the budget. `harness.ts` creates the gate,
 because it owns the terminal. `agent.ts` runs it through the `before` hook of
-`runTools`. `context.ts` holds result cutting and compaction.
+`runTools`; the lead and the workers share it. `context.ts` holds result
+cutting and compaction.
 
 To add a tool, add one `tool(...)` entry to `coding.ts`. `tools.ts` stays free
 of domain code.

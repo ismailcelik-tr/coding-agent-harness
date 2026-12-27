@@ -26,7 +26,7 @@ The agent never prints. It sends an `AgentEvent` (`events.ts`) through `emit`.
 `chat.ts` is only a client: it talks HTTP and never imports the agent.
 
 A `Domain` is a system prompt and a registry: `coding.ts` or `browser.ts`. An
-`Agent` is a domain and a front end (`gate` and `emit`). The worker never gets
+`Agent` is a domain and a front end (`gate`, `emit` and `record`). The worker never gets
 `run_phase`, so phases cannot nest. `createCoding` adds a snapshot of the
 repository to the system prompt. Call it once per process.
 
@@ -34,6 +34,9 @@ repository to the system prompt. Call it once per process.
 because it owns the way to reach the person. `agent.ts` runs it through the
 `before` hook of `runTools`; the lead and the workers share it. `context.ts` holds result
 cutting and compaction.
+
+`transcript.ts` appends every message to `.sessions/<id>.jsonl` as it happens.
+`session.ts` saves `<id>.json` after a task, to continue from.
 
 To add a tool, add one `tool(...)` entry to its domain. `tools.ts`, `agent.ts`
 and `phases.ts` stay free of domain code.
@@ -48,7 +51,8 @@ and `phases.ts` stay free of domain code.
 - The server can run commands and has no login. Keep it on `127.0.0.1`, and keep
   the `isLocal` check on every route.
 - The browsing domain never gets file or shell tools: it reads untrusted pages.
-- `messages` is append-only. Push the whole `response.content`, never only
+- `messages` is append-only. In `agent.ts`, add to it with `add`, which also
+  records the message. Push the whole `response.content`, never only
   the text. Only `compact` in `context.ts` may replace the history.
 - Every request starts with `prefix` in `agent.ts`. Put nothing in it that
   changes between calls, or the server cannot reuse its cache.

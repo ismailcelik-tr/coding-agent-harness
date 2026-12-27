@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
@@ -84,6 +84,18 @@ test("a question waits for its answer", async () => {
   assert.equal(ran, true);
   assert.equal(session.running, false);
   assert.deepEqual(types(session.events), ["task", "question", "answer", "done"]);
+});
+
+test("the transcript is on disk before the task ends", async () => {
+  const session = createSession();
+  let written = "";
+  await runTask(session, "Hi", () => {}, async (agent) => {
+    agent.record({ role: "user", content: "Hi" });
+    written = await readFile(`.sessions/${session.id}.jsonl`, "utf8").catch(() => "");
+    return "";
+  });
+
+  assert.match(written, /"content":"Hi"/);
 });
 
 test("a failure ends the task and is saved", async () => {

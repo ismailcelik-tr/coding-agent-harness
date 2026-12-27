@@ -9,7 +9,12 @@ const PHASE = `You are doing one part of a larger job. The brief is all you know
 End with a note of at most 5 lines: what you did, what you found, what is left.`;
 
 export function createLead({ system, registry }: Domain, frontend: Frontend, run = runAgent): Agent {
-  const worker: Agent = { system: `${system}\n\n${PHASE}`, registry, ...frontend };
+  const worker: Agent = {
+    system: `${system}\n\n${PHASE}`,
+    registry,
+    ...frontend,
+    record: (entry) => frontend.record(entry, "phase"),
+  };
 
   const runPhase = tool(
     "run_phase",

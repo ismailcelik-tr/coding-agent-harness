@@ -3,6 +3,7 @@ import { compact, type Conversation, needsCompaction } from "./context.ts";
 import type { AgentEvent, Emit } from "./events.ts";
 import { countTokens, createBudget, type Gate } from "./guardrails.ts";
 import { type Domain, runTools } from "./tools.ts";
+import type { Recorder } from "./transcript.ts";
 
 const MODEL = process.env.MODEL ?? "gemma4:12b";
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:11434";
@@ -17,10 +18,11 @@ Then list what was done, which files matter, facts found, and what is left to do
 // Ollama ignores the key, but the SDK requires one.
 const client = new Anthropic({ baseURL: BASE_URL, apiKey: "ollama" });
 
-// How an agent reaches the person: permission in, events out.
+// How an agent reaches the person: permission in, events out, history on disk.
 export type Frontend = {
   gate: Gate;
   emit: Emit;
+  record: Recorder;
 };
 
 export type Agent = Domain & Frontend;
@@ -57,10 +59,16 @@ export async function runAgent(agent: Agent, conversation: Conversation, task: s
 
     const summary = textOf(response.content);
     agent.emit({ type: "compact", summary });
+    agent.record({ role: "summary", content: summary });
     return summary;
   }
 
-  conversation.messages.push({ role: "user", content: task });
+  function add(message: Anthropic.MessageParam) {
+    conversation.messages.push(message);
+    agent.record(message);
+  }
+
+  add({ role: "user", content: task });
 
   while (true) {
     if (needsCompaction(conversation)) {
@@ -94,7 +102,7 @@ export async function runAgent(agent: Agent, conversation: Conversation, task: s
     agent.emit(usageEvent(response.usage, startedAt));
 
     // Keep every block, not just the text: later calls need the full history.
-    conversation.messages.push({ role: "assistant", content: response.content });
+    add({ role: "assistant", content: response.content });
 
     if (response.stop_reason !== "tool_use") {
       return textOf(response.content);
@@ -105,7 +113,7 @@ export async function runAgent(agent: Agent, conversation: Conversation, task: s
       agent.emit({ type: "tool", name: call.name, input: call.input });
       await agent.gate(call);
     });
-    conversation.messages.push({ role: "user", content: results });
+    add({ role: "user", content: results });
 
     const spent = budget.spent();
     if (spent) {

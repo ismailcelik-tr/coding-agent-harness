@@ -24,6 +24,7 @@ adds the smallest piece that fixes it.
 | [9](#step-9-closing-two-gaps) | Checks that follow links, and cuts that keep the end | `step-9` |
 | [10](#step-10-knowing-the-repository) | Git state and `AGENTS.md` in the prompt | `step-10` |
 | [11](#step-11-search-and-line-ranges) | Search, and reading part of a file | `step-11` |
+| [12](#step-12-a-transcript-that-keeps-everything) | A full record of every message on disk | `step-12` |
 
 ## Setup
 
@@ -644,6 +645,63 @@ The notice in a cut result now names the missing lines too:
 3. Run `echo "KEY=needle" > .env` in a copy and ask `Search for needle.` The `.env`
    file is not in the result.
 
+## Step 12: A transcript that keeps everything
+
+**Goal:** see exactly what happened, even after compaction or a crash.
+
+Compaction replaces old messages with a summary, so what the model read is gone.
+And a session is saved only after a task, so a crash loses the task that needed
+explaining most.
+
+`transcript.ts` adds each message to `.sessions/<id>.jsonl` as it happens, one JSON
+entry per line:
+
+```ts
+appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by, ...entry })}\n`);
+```
+
+In `agent.ts`, one function now adds to the history, so no message can miss the
+transcript:
+
+```ts
+function add(message: Anthropic.MessageParam) {
+  conversation.messages.push(message);
+  agent.record(message);
+}
+```
+
+There are now two records, for two readers:
+
+| File | For | Changes |
+|---|---|---|
+| `<id>.json` | The model: the history to continue from | Replaced after each task, shortened by compaction |
+| `<id>.jsonl` | You: everything that happened | Only grows |
+
+- **Write first, then go on.** The entry is on disk before the next model call, so
+  it survives if the process dies during that call.
+- **Add lines, never rewrite.** A crash can damage the last line at most.
+- **Record what the model saw.** Tool results are stored after they are cut. When
+  an answer is wrong, you need to know what the model had in front of it.
+- **Phases are included.** Their lines say `"by":"phase"`. The lead never sees those
+  messages, but you can.
+- **Treat it as private.** It holds everything the agent read. `.sessions/` is in
+  `.gitignore`.
+
+**Try it**
+
+1. Ask `Read README.md, then agent.ts, then coding.ts, then tools.ts, one at a
+   time.` Wait for `compact>`, then let it finish. In another terminal, look at the
+   newest transcript:
+
+   ```sh
+   cat "$(ls -t .sessions/*.jsonl | head -1)"
+   ```
+
+   The files are all there, above the line with `"role":"summary"`.
+2. Run `npm run serve` and `npm run chat`, ask for something long, and stop the
+   server in the middle with `Ctrl+C`. The `.jsonl` file has every step up to that
+   point.
+
 ## Project layout
 
 | File | Role |
@@ -652,6 +710,7 @@ The notice in a cut result now names the missing lines too:
 | `server.ts` | HTTP front end |
 | `chat.ts` | Terminal client for the server |
 | `session.ts` | Sessions: running a task, questions, saving to disk |
+| `transcript.ts` | Writes every message to disk as it happens |
 | `events.ts` | The events an agent sends to its front end |
 | `agent.ts` | Inner loop: calls the model until it stops asking for tools |
 | `tools.ts` | `tool()` helper, and running the tools the model asks for |

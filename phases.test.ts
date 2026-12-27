@@ -8,7 +8,7 @@ import { createLead } from "./phases.ts";
 import { runTools } from "./tools.ts";
 
 const gate: Agent["gate"] = async () => {};
-const frontend = { gate, emit: () => {} };
+const frontend = { gate, emit: () => {}, record: () => {} };
 
 function phaseCall(id: string, brief: string) {
   return { type: "tool_use", id, name: "run_phase", input: { brief } } as Anthropic.ToolUseBlock;
@@ -46,6 +46,19 @@ test("a phase has the working tools and the same gate, but cannot start phases",
   assert.equal(worker?.gate, gate);
   assert.ok(worker?.system.startsWith(coding.system));
   assert.ok(lead.system.startsWith(coding.system));
+});
+
+test("the transcript tells a phase from the lead", async () => {
+  const authors: (string | undefined)[] = [];
+  const record: Agent["record"] = (_entry, by) => authors.push(by);
+  const lead = createLead(coding, { ...frontend, record }, async (agent) => {
+    agent.record({ role: "user", content: "one" });
+    return "done";
+  });
+
+  await runTools(lead.registry, [phaseCall("a", "one")]);
+
+  assert.deepEqual(authors, ["phase"]);
 });
 
 test("a phase without a note says so", async () => {

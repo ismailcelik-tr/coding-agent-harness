@@ -6,10 +6,10 @@ import type { Conversation } from "./context.ts";
 import type { AgentEvent, Emit } from "./events.ts";
 import { createGate } from "./guardrails.ts";
 import { createLead } from "./phases.ts";
+import { createTranscript, FOLDER } from "./transcript.ts";
 
 const coding = await createCoding();
 
-const FOLDER = ".sessions";
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 type Saved = {
@@ -95,7 +95,7 @@ export async function runTask(session: Session, task: string, watch: Emit, run =
   emit({ type: "task", text: task });
 
   try {
-    await run(createLead(coding, { gate: createGate(ask), emit }), session.conversation, task);
+    await run(createLead(coding, { gate: createGate(ask), emit, record: createTranscript(session.id) }), session.conversation, task);
   } catch (error) {
     emit({ type: "error", message: error instanceof Error ? error.message : String(error) });
   }
